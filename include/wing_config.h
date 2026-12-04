@@ -5,8 +5,8 @@
 // SERVO CONFIGURATION
 // ==========================================
 
-const int LEFT_SERVO_PIN = 1;
-const int RIGHT_SERVO_PIN = 2;
+const int LEFT_SERVO_PIN = 0;
+const int RIGHT_SERVO_PIN = 1;
 
 // --------------------------------
 // Servo angle calibration
