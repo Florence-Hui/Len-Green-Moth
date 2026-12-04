@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Len-Green-Moth UI</title>
+    <style>
+        :root {
+            --flap-speed: 0.5s;
+            --flap-angle: 60deg;
+            --flap-angle-neg: -60deg;
+        }
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            height: 95vh;
+            box-sizing: border-box;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+        
+        /* Top Header Layout */
+        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .box-border { border: 2px solid #333; border-radius: 8px; padding: 5px 10px; font-weight: bold; }
+        .battery { color: #d35400; border-color: #d35400; }
+        .status-btn { background: none; color: #27ae60; border-color: #27ae60; cursor: pointer; font-size: 16px; }
+        
+        /* Status Text */
+        .info-text { font-size: 14px; margin: 2px 0; font-weight: bold; }
+        .info-text span.blue { color: #2980b9; }
+        
+        /* Middle Section (Sliders & Butterfly) */
+        .middle-section {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-grow: 1;
+            margin: 20px 0;
+        }
+        
+        /* Vertical Sliders */
+        .vert-slider-container { display: flex; flex-direction: column; align-items: center; height: 100%; }
+        .vert-slider-container span { margin-bottom: 10px; font-weight: bold; font-size: 14px; color: #d35400; }
+        .vert-slider-container .amp-label { color: #333; }
+        input[type=range][orient=vertical] {
+            writing-mode: bt-lr; 
+            -webkit-appearance: slider-vertical; 
+            width: 20px; 
+            height: 180px;
+        }
+        
+        /* Butterfly Animation */
+        .butterfly-container {
+            perspective: 600px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 120px;
+            height: 120px;
+        }
+        .body { width: 6px; height: 50px; background: #2c3e50; border-radius: 10px; z-index: 2; }
+        .wing { width: 50px; height: 70px; background: #27ae60; opacity: 0.8; position: absolute; border-radius: 5px 40px 40px 5px; border: 2px solid #2ecc71; }
+        .wing.left {
+            transform-origin: center right;
+            right: 50%;
+            animation: flapLeft var(--flap-speed) infinite alternate ease-in-out;
+        }
+        .wing.right {
+            transform-origin: center left;
+            left: 50%;
+            border-radius: 40px 5px 5px 40px;
+            animation: flapRight var(--flap-speed) infinite alternate ease-in-out;
+        }
+        
+        @keyframes flapLeft {
+            from { transform: rotateY(0deg) rotateZ(10deg); }
+            to { transform: rotateY(var(--flap-angle)) rotateZ(10deg); }
+        }
+        @keyframes flapRight {
+            from { transform: rotateY(0deg) rotateZ(-10deg); }
+            to { transform: rotateY(var(--flap-angle-neg)) rotateZ(-10deg); }
+        }
+
+        /* Steering Slider */
+        .steering-container {
+            border: 3px solid #4a235a;
+            border-radius: 50px;
+            padding: 15px;
+            margin: 10px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .steering-container label { color: #4a235a; font-weight: bold; margin-bottom: 5px; }
+        .steer-slider { width: 90%; accent-color: #4a235a; }
+
+        /* Stop Button */
+        .stop-btn {
+            background: none;
+            border: 3px solid #c0392b;
+            color: #c0392b;
+            font-size: 32px;
+            font-weight: bold;
+            padding: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .stop-btn:active { background: #ffebee; }
+    </style>
+</head>
+<body>
+
+    <!-- Header: Battery and Connect Status -->
+    <div class="header">
+        <div class="box-border battery" id="batteryDisplay">3.6V</div>
+        <button class="box-border status-btn" id="connectBtn">Connect</button>
+    </div>
+
+    <!-- Info Text -->
+    <div class="info-text" style="color: #c0392b;">Left wing home 90°</div>
+    <div class="info-text" style="color: #c0392b;">Right wing home 90°</div>
+    <div class="info-text"><span class="blue">Waveform:</span> Sine  &nbsp;&nbsp;<span class="blue">Quick Return:</span> ON</div>
+
+    <!-- Middle Section: Sliders and Animation -->
+    <div class="middle-section">
+        <div class="vert-slider-container">
+            <span>Frequency</span>
+            <input type="range" id="freqSlider" min="1" max="20" value="5" orient="vertical">
+        </div>
+        
+        <div class="butterfly-container">
+            <div class="wing left"></div>
+            <div class="body"></div>
+            <div class="wing right"></div>
+        </div>
+
+        <div class="vert-slider-container">
+            <span class="amp-label">Amplitude</span>
+            <input type="range" id="ampSlider" min="0" max="100" value="75" orient="vertical">
+        </div>
+    </div>
+
+    <!-- Steering Section -->
+    <div class="steering-container">
+        <label>&larr; Steering &rarr;</label>
+        <input type="range" id="steerSlider" class="steer-slider" min="-100" max="100" value="0">
+    </div>
+
+    <!-- Stop Button -->
+    <button class="stop-btn" id="stopBtn">STOP</button>
+
+    <script>
+        // BLE UUIDs
+        const SERVICE_UUID = '19b10000-e8f2-537e-4f6c-d104768a1214';
+        const CHAR_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
+        
+        let characteristic;
+        const root = document.documentElement;
+
+        // UI Elements
+        const connectBtn = document.getElementById('connectBtn');
+        const freqSlider = document.getElementById('freqSlider');
+        const ampSlider = document.getElementById('ampSlider');
+        const steerSlider = document.getElementById('steerSlider');
+        const stopBtn = document.getElementById('stopBtn');
+
+        // 1. Dynamic Animation Update
+        function updateAnimation() {
+            // Map frequency slider (1-20 Hz) to CSS duration (1s down to 0.05s)
+            let freq = parseFloat(freqSlider.value);
+            let duration = 1.0 / freq;
+            root.style.setProperty('--flap-speed', duration + 's');
+
+            // Map amplitude slider (0-100) to wing rotation angle (0 to 80 degrees)
+            let amp = parseFloat(ampSlider.value);
+            let angle = (amp / 100.0) * 80;
+            root.style.setProperty('--flap-angle', angle + 'deg');
+            root.style.setProperty('--flap-angle-neg', -angle + 'deg');
+        }
+
+        // update animation immediately
+        freqSlider.addEventListener('input', () => { updateAnimation(); queueDataSend(); });
+        ampSlider.addEventListener('input', () => { updateAnimation(); queueDataSend(); });
+        steerSlider.addEventListener('input', queueDataSend);
+        
+        // Snap steering slider back to center when released
+        steerSlider.addEventListener('touchend', () => { steerSlider.value = 0; queueDataSend(); });
+        steerSlider.addEventListener('mouseup', () => { steerSlider.value = 0; queueDataSend(); });
+
+        // Initialize animation on load
+        updateAnimation();
+
+        // 2. Bluetooth Connection Logic
+        connectBtn.addEventListener('click', async () => {
+            try {
+                connectBtn.innerText = "Scanning...";
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'LenGreenMoth' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                characteristic = await service.getCharacteristic(CHAR_UUID);
+                
+                connectBtn.innerText = "Connected";
+                connectBtn.style.color = "white";
+                connectBtn.style.backgroundColor = "#27ae60";
+            } catch (error) {
+                console.log(error);
+                connectBtn.innerText = "Failed";
+            }
+        });
+
+        // 3. Data Transmission Logic
+        let sendTimeout;
+        function queueDataSend() {
+            if (!characteristic) return;
+            clearTimeout(sendTimeout);
+            sendTimeout = setTimeout(sendDataPackage, 50); // Max ~20 sends per second
+        }
+
+        async function sendDataPackage() {
+            if (!characteristic) return;
+
+            let steerVal = parseInt(steerSlider.value); // -100 to 100
+            let freqVal = parseInt(freqSlider.value);   // 1 to 20
+            let ampVal = parseInt(ampSlider.value);     // 0 to 100
+
+    
+            let steerByte = 1; // Default: Straight
+            if (steerVal < -30) steerByte = 2; // Left
+            if (steerVal > 30) steerByte = 3;  // Right
+
+            // Package all 3 bytes together
+            let data = new Uint8Array([steerByte, freqVal, ampVal]);
+            
+            try {
+                await characteristic.writeValueWithoutResponse(data);
+            } catch (e) {
+                console.error("Write error", e);
+            }
+        }
+
+        // Stop Button overrides everything
+        stopBtn.addEventListener('click', async () => {
+            steerSlider.value = 0;
+            ampSlider.value = 0;
+            updateAnimation();
+            
+            if (characteristic) {
+                // Send standard C++ STOP command (00) padded with zeroes
+                let data = new Uint8Array([0, 0, 0]); 
+                try {
+                    await characteristic.writeValue(data);
+                } catch (e) {}
+            }
+        });
+    </script>
+</body>
+</html>
