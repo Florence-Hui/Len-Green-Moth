@@ -250,7 +250,7 @@
             try {
                 connectBtn.innerText = "Scanning...";
                 const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ name: 'LenGreenMoth' }],
+                    acceptAllDevices: true,
                     optionalServices: [SERVICE_UUID]
                 });
                 
