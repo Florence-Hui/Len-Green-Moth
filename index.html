@@ -157,9 +157,12 @@
     <script>
         // BLE UUIDs
         const SERVICE_UUID = '19b10000-e8f2-537e-4f6c-d104768a1214';
-        const CHAR_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
+        const CHAR_CMD_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
+        const CHAR_STATE_UUID = '19b10002-e8f2-537e-4f6c-d104768a1214'; // Ready for next steps
+        const CHAR_NOTIFY_UUID = '19b10003-e8f2-537e-4f6c-d104768a1214'; // Ready for next steps
         
-        let characteristic;
+        let commandCharacteristic;
+        let sendTimeout;
         const root = document.documentElement;
 
         // UI Elements
@@ -171,31 +174,77 @@
 
         // 1. Dynamic Animation Update
         function updateAnimation() {
-            // Map frequency slider (1-20 Hz) to CSS duration (1s down to 0.05s)
             let freq = parseFloat(freqSlider.value);
-            let duration = 1.0 / freq;
+            let duration = freq > 0 ? (1.0 / freq) : 0;
             root.style.setProperty('--flap-speed', duration + 's');
 
-            // Map amplitude slider (0-100) to wing rotation angle (0 to 80 degrees)
             let amp = parseFloat(ampSlider.value);
             let angle = (amp / 100.0) * 80;
             root.style.setProperty('--flap-angle', angle + 'deg');
             root.style.setProperty('--flap-angle-neg', -angle + 'deg');
         }
 
-        // update animation immediately
-        freqSlider.addEventListener('input', () => { updateAnimation(); queueDataSend(); });
-        ampSlider.addEventListener('input', () => { updateAnimation(); queueDataSend(); });
-        steerSlider.addEventListener('input', queueDataSend);
-        
-        // Snap steering slider back to center when released
-        steerSlider.addEventListener('touchend', () => { steerSlider.value = 0; queueDataSend(); });
-        steerSlider.addEventListener('mouseup', () => { steerSlider.value = 0; queueDataSend(); });
+        // 2. Data Transmission Logic
+        async function sendParameter(id, value) {
+            if (!commandCharacteristic) return;
+            
+            let payloadString = `${id},${value}`;
+            let encoder = new TextEncoder();
+            let data = encoder.encode(payloadString);
+            
+            try {
+                await commandCharacteristic.writeValueWithoutResponse(data);
+                console.log("Sent: ", payloadString);
+            } catch (e) {
+                console.error("Write error", e);
+            }
+        }
 
-        // Initialize animation on load
+        function queueDataSend(parameterId, sliderElement) {
+            if (!commandCharacteristic) return;
+            clearTimeout(sendTimeout);
+            sendTimeout = setTimeout(() => {
+                sendParameter(parameterId, sliderElement.value);
+            }, 50); 
+        }
+
+        // 3. Event Listeners for UI
+        freqSlider.addEventListener('input', () => { 
+            updateAnimation(); 
+            queueDataSend(2, freqSlider); 
+        });
+        
+        ampSlider.addEventListener('input', () => { 
+            updateAnimation(); 
+            queueDataSend(3, ampSlider); 
+        });
+        
+        steerSlider.addEventListener('input', () => {
+            queueDataSend(5, steerSlider);
+        });
+        
+        // Snap steering back to center
+        steerSlider.addEventListener('touchend', () => { 
+            steerSlider.value = 0; 
+            sendParameter(5, 0); 
+        });
+        steerSlider.addEventListener('mouseup', () => { 
+            steerSlider.value = 0; 
+            sendParameter(5, 0); 
+        });
+
+        stopBtn.addEventListener('click', async () => {
+            steerSlider.value = 0;
+            freqSlider.value = 0;
+            ampSlider.value = 0;
+            updateAnimation();
+            await sendParameter(2, 0); // Emergency stop
+        });
+
+        // Initialize animation
         updateAnimation();
 
-        // 2. Bluetooth Connection Logic
+        // 4. Bluetooth Connection
         connectBtn.addEventListener('click', async () => {
             try {
                 connectBtn.innerText = "Scanning...";
@@ -203,9 +252,12 @@
                     filters: [{ name: 'LenGreenMoth' }],
                     optionalServices: [SERVICE_UUID]
                 });
+                
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
-                characteristic = await service.getCharacteristic(CHAR_UUID);
+                
+                // Get the command characteristic
+                commandCharacteristic = await service.getCharacteristic(CHAR_CMD_UUID);
                 
                 connectBtn.innerText = "Connected";
                 connectBtn.style.color = "white";
@@ -213,51 +265,6 @@
             } catch (error) {
                 console.log(error);
                 connectBtn.innerText = "Failed";
-            }
-        });
-
-        // 3. Data Transmission Logic
-        let sendTimeout;
-        function queueDataSend() {
-            if (!characteristic) return;
-            clearTimeout(sendTimeout);
-            sendTimeout = setTimeout(sendDataPackage, 50); // Max ~20 sends per second
-        }
-
-        async function sendDataPackage() {
-            if (!characteristic) return;
-
-            let steerVal = parseInt(steerSlider.value); // -100 to 100
-            let freqVal = parseInt(freqSlider.value);   // 1 to 20
-            let ampVal = parseInt(ampSlider.value);     // 0 to 100
-
-    
-            let steerByte = 1; // Default: Straight
-            if (steerVal < -30) steerByte = 2; // Left
-            if (steerVal > 30) steerByte = 3;  // Right
-
-            // Package all 3 bytes together
-            let data = new Uint8Array([steerByte, freqVal, ampVal]);
-            
-            try {
-                await characteristic.writeValueWithoutResponse(data);
-            } catch (e) {
-                console.error("Write error", e);
-            }
-        }
-
-        // Stop Button overrides everything
-        stopBtn.addEventListener('click', async () => {
-            steerSlider.value = 0;
-            ampSlider.value = 0;
-            updateAnimation();
-            
-            if (characteristic) {
-                // Send standard C++ STOP command (00) padded with zeroes
-                let data = new Uint8Array([0, 0, 0]); 
-                try {
-                    await characteristic.writeValue(data);
-                } catch (e) {}
             }
         });
     </script>
