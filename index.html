@@ -187,13 +187,14 @@
         // 2. Data Transmission Logic
         async function sendParameter(id, value) {
             if (!commandCharacteristic) return;
-            
+        
             let payloadString = `${id},${value}`;
             let encoder = new TextEncoder();
             let data = encoder.encode(payloadString);
-            
+        
             try {
-                await commandCharacteristic.writeValueWithoutResponse(data);
+                // FIXED: Changed to standard writeValue() to match C++ BLEWrite
+                await commandCharacteristic.writeValue(data);
                 console.log("Sent: ", payloadString);
             } catch (e) {
                 console.error("Write error", e);
