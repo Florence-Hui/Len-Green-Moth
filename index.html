@@ -353,6 +353,7 @@
         updateAnimation();
 
         // 7. Bluetooth Connection & State Parsing
+        // 7. Bluetooth Connection & State Parsing
         connectBtn.addEventListener('click', async () => {
             try {
                 connectBtn.innerText = "Scanning...";
@@ -361,34 +362,43 @@
                     filters: [{ services: [SERVICE_UUID] }]
                 });
                 
+                connectBtn.innerText = "Connecting...";
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
                 
                 commandCharacteristic = await service.getCharacteristic(CHAR_CMD_UUID);
-                stateCharacteristic = await service.getCharacteristic(CHAR_STATE_UUID);
                 
-                let stateView = await stateCharacteristic.readValue();
-                let decoder = new TextDecoder('utf-8');
-                let stateString = decoder.decode(stateView);
-                console.log("Received State CSV: ", stateString);
-                
-                let stateValues = stateString.split(',');
-                if (stateValues.length >= 10) {
-                    document.getElementById('leftHomeText').innerText = `Left wing home ${stateValues[0]}°`;
-                    document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
-                    
-                    document.getElementById('waveformSelect').value = stateValues[6];
-                    document.getElementById('quickReturnSelect').value = stateValues[9];
-                }
-                
+                // Mark connected immediately once command characteristic is ready
                 connectBtn.innerText = "Connected";
                 connectBtn.style.color = "white";
                 connectBtn.style.backgroundColor = "#27ae60";
+
+                // Try reading initial state separately so it can't break the connection
+                try {
+                    stateCharacteristic = await service.getCharacteristic(CHAR_STATE_UUID);
+                    let stateView = await stateCharacteristic.readValue();
+                    let decoder = new TextDecoder('utf-8');
+                    let stateString = decoder.decode(stateView);
+                    console.log("Received State CSV: ", stateString);
+                    
+                    let stateValues = stateString.split(',');
+                    if (stateValues.length >= 10) {
+                        document.getElementById('leftHomeText').innerText = `Left wing home ${stateValues[0]}°`;
+                        document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
+                        document.getElementById('waveformSelect').value = stateValues[6];
+                        document.getElementById('quickReturnSelect').value = stateValues[9];
+                    }
+                } catch (stateError) {
+                    console.warn("State read skipped:", stateError);
+                }
+
             } catch (error) {
-                console.log(error);
+                console.error(error);
                 connectBtn.innerText = "Failed";
+                alert("BLE Error: " + error.message); // Shows exact reason on iPhone
             }
         });
+        
     </script>
 </body>
 </html>
