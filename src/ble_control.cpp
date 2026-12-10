@@ -57,7 +57,11 @@ enum ConfigParameter : int {
     FLAP_WAVEFORM = 6,
     LEFT_MULTIPLIER = 7,
     RIGHT_MULTIPLIER = 8,
-    QUICK_RETURN = 9
+    QUICK_RETURN = 9,
+    ON_OFF = 10,
+    DOWN_FRACTION = 11,
+    LEFT_START_ANGLE = 12,
+    RIGHT_START_ANGLE = 13
 };
 
 // --------------------------------
@@ -143,6 +147,33 @@ static bool updateParameter(int id, float value)
                 return false;
             break;
 
+        case DOWN_FRACTION:
+            if (value <= 0.0 || value >= 1.0)
+                return false;
+            WING_CONFIG.DOWN_FRACTION = value;
+            break;
+
+        case LEFT_START_ANGLE:
+            if (value < LEFT_SERVO_MIN_ANGLE || value > LEFT_SERVO_MAX_ANGLE)
+                return false;
+            WING_CONFIG.LEFT_START_ANGLE = value;
+            break;
+
+        case RIGHT_START_ANGLE:
+            if (value < RIGHT_SERVO_MIN_ANGLE || value > RIGHT_SERVO_MAX_ANGLE)
+                return false;
+            WING_CONFIG.RIGHT_START_ANGLE = value;
+            break;
+
+        case ON_OFF:
+            if (value == 0.0)
+                WING_CONFIG.ON_OFF = false;
+            else if (value == 1.0)
+                WING_CONFIG.ON_OFF = true;
+            else
+                return false;
+            break;
+
         default:
             return false; // Unknown parameter
     }
@@ -167,13 +198,13 @@ static bool updateParameter(int id, float value)
 // 7: LEFT_MULTIPLIER
 // 8: RIGHT_MULTIPLIER
 // 9: QUICK_RETURN
-
+// 10: ON_OFF
 static bool serializeState()
 {
     int written = snprintf(
         statePacket,
         sizeof(statePacket),
-        "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%d",
+        "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%d,%d",
         WING_CONFIG.LEFT_NEUTRAL_ANGLE,
         WING_CONFIG.RIGHT_NEUTRAL_ANGLE,
         WING_CONFIG.FLAP_FREQUENCY,
@@ -183,7 +214,8 @@ static bool serializeState()
         (int)WING_CONFIG.FLAP_WAVEFORM,
         WING_CONFIG.LEFT_AMPLITUDE_MULTIPLIER,
         WING_CONFIG.RIGHT_AMPLITUDE_MULTIPLIER,
-        (int)WING_CONFIG.QUICK_RETURN
+        (int)WING_CONFIG.QUICK_RETURN,
+        (int)WING_CONFIG.ON_OFF
     );
 
     return (written > 0 && written < (int)sizeof(statePacket));
@@ -271,6 +303,10 @@ static void publishParameterUpdate(int id)
             updatedValue = (float)WING_CONFIG.QUICK_RETURN;
             break;
 
+        case ON_OFF:
+            updatedValue = (float)WING_CONFIG.ON_OFF;
+            break;
+
         default:
             return; // Unknown parameter
     }
@@ -325,7 +361,7 @@ static bool processPacket(const char* packet)
     if (valueEnd == separator + 1 || *valueEnd != '\0')
         return false;
 
-    if (id < LEFT_NEUTRAL || id > QUICK_RETURN)
+    if (id < LEFT_NEUTRAL || id > RIGHT_START_ANGLE)
         return false;
 
     return updateParameter((int)id, value);

@@ -5,8 +5,8 @@
 // SERVO CONFIGURATION
 // ==========================================
 
-const int LEFT_SERVO_PIN = 0;
-const int RIGHT_SERVO_PIN = 1;
+const int LEFT_SERVO_PIN = 2;
+const int RIGHT_SERVO_PIN = 3;
 
 // --------------------------------
 // Servo angle calibration
@@ -65,6 +65,12 @@ struct WingConfig
     float RIGHT_AMPLITUDE_MULTIPLIER;
 
     bool QUICK_RETURN; // If true, the downstroke will be faster than the upstroke
+
+    bool ON_OFF;
+    float DOWN_FRACTION; // Fraction of the cycle spent on the downstroke (0.0 to 1.0)
+
+    float LEFT_START_ANGLE;
+    float RIGHT_START_ANGLE;
 };
 
 // Declare configuration object
@@ -82,7 +88,7 @@ const float MIN_ACTIVE_FREQUENCY = 0.05;
 const float MIN_ACTIVE_AMPLITUDE = 0.1;
 
 // Minimum pulse-width change before sending another servo command.
-const int SERVO_WRITE_DEADBAND_US = 2;
+const int SERVO_WRITE_DEADBAND_US = 8;
 
 // ==========================================
 // STEERING CONFIGURATION

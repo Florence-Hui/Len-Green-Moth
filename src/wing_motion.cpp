@@ -90,20 +90,29 @@ static float triangleWave(float phase)
     return 3.0 - (4.0 * phase);
 }
 
+static float remapPhase(float phase)
+{
+    if (!WING_CONFIG.QUICK_RETURN)
+        return phase;
+
+    const float TOP_PHASE     = 0.5;       // waveform phase at top of stroke (wave = +1)
+
+    // Time elapsed since the top of the stroke, 0..1
+    float t = phase - TOP_PHASE;
+    if (t < 0.0)
+        t += 1.0;
+
+    // Downstroke: top -> bottom, waveform phase 0.5 -> 1.0
+    if (t < WING_CONFIG.DOWN_FRACTION)
+        return TOP_PHASE + 0.5 * (t / WING_CONFIG.DOWN_FRACTION);
+
+    // Upstroke: bottom -> top, waveform phase 0.0 -> 0.5
+    return 0.5 * ((t - WING_CONFIG.DOWN_FRACTION) / (1.0 - WING_CONFIG.DOWN_FRACTION));
+}
+
 
 static float sineWave(float phase)
 {
-    phase = phase - floorf(phase);
-
-    if (WING_CONFIG.QUICK_RETURN)
-    {
-        // Quick return: downstroke is faster than upstroke
-        if (phase < 0.5)
-            phase = phase * 4.0/3.0; // Downstroke: 0.0 to 0.66
-        else
-            phase = 0.5 * 4.0/3.0 + (phase - 0.5) * 0.75; // Upstroke: 0.66 to 1.0
-    }
-
     return sinf((2.0 * PI * phase) - (PI / 2.0));
 }
 
@@ -168,8 +177,8 @@ void initWingMotion()
 
     // Move both servos to their neutral positions.
 
-    writeLeftServoAngle(WING_CONFIG.LEFT_NEUTRAL_ANGLE);
-    writeRightServoAngle(WING_CONFIG.RIGHT_NEUTRAL_ANGLE);
+    writeLeftServoAngle(WING_CONFIG.LEFT_START_ANGLE);
+    writeRightServoAngle(WING_CONFIG.RIGHT_START_ANGLE);
 
     previousMicros = micros();
 
@@ -217,7 +226,8 @@ void updateWingMotion()
 
     // Check whether flapping should be active.
 
-    if (frequency < MIN_ACTIVE_FREQUENCY ||
+    if (WING_CONFIG.ON_OFF == false ||
+        frequency < MIN_ACTIVE_FREQUENCY ||
         amplitude < MIN_ACTIVE_AMPLITUDE)
     {
         phase = 0.75;
@@ -225,8 +235,8 @@ void updateWingMotion()
         // Reset applied steering while idle
         currentSteering = 0.0;
 
-        writeLeftServoAngle(WING_CONFIG.LEFT_NEUTRAL_ANGLE);
-        writeRightServoAngle(WING_CONFIG.RIGHT_NEUTRAL_ANGLE);
+        writeLeftServoAngle(WING_CONFIG.LEFT_START_ANGLE);
+        writeRightServoAngle(WING_CONFIG.RIGHT_START_ANGLE);
 
         return;
     }
@@ -277,11 +287,12 @@ void updateWingMotion()
     // --------------------------------
 
     float wave;
+    float waveformPhase = remapPhase(phase);
 
     if (WING_CONFIG.FLAP_WAVEFORM == TRIANGLE)
-        wave = triangleWave(phase);
+        wave = triangleWave(waveformPhase);
     else
-        wave = sineWave(phase);
+        wave = sineWave(waveformPhase);
 
 
     // --------------------------------
@@ -329,11 +340,11 @@ void updateWingMotion()
     // --------------------------------
 
     float leftAngle =
-        WING_CONFIG.LEFT_NEUTRAL_ANGLE +
+        WING_CONFIG.LEFT_NEUTRAL_ANGLE -
         leftFlapDisplacement;
 
     float rightAngle =
-        WING_CONFIG.RIGHT_NEUTRAL_ANGLE -
+        WING_CONFIG.RIGHT_NEUTRAL_ANGLE +
         rightFlapDisplacement;
 
     // --------------------------------

@@ -10,5 +10,9 @@ WingConfig WING_CONFIG = {
     SINE,   // FLAP_WAVEFORM
     1.0,    // LEFT_AMPLITUDE_MULTIPLIER (Default 100%)
     1.0,    // RIGHT_AMPLITUDE_MULTIPLIER (Default 100%)
-    false   // QUICK_RETURN
+    false,   // QUICK_RETURN
+    false,   // ON_OFF (Default off)
+    1.0/3.0, // DOWN_FRACTION (Default 1/3)
+    90.0 - 70.0, // LEFT_START_ANGLE
+    90.0 + 70.0  // RIGHT_START_ANGLE
 };
