@@ -155,7 +155,7 @@
     <!-- Header: Battery and Connect Status -->
     <div class="header">
         <div class="box-border battery" id="batteryDisplay">3.6V</div>
-        <button class="box-border status-btn" id="connectBtn">Connect</button>
+        <button class="stop-btn" id="stopBtn">START</button>
     </div>
 
     <!-- Info Text -->
@@ -346,15 +346,34 @@
         });
         
         // 6. Stop Button
+        let isRunning = false;
+
+        function updatePowerButton() {
+            if (isRunning) {
+                stopBtn.innerText = "STOP";
+                stopBtn.style.borderColor = "#c0392b";
+                stopBtn.style.color = "#c0392b";
+            } else {
+                stopBtn.innerText = "START";
+                stopBtn.style.borderColor = "#27ae60";
+                stopBtn.style.color = "#27ae60";
+            }
+        }
+
+        // 6. Start / Stop Button (ID 10: ON_OFF)
         stopBtn.addEventListener('click', async () => {
-            wheel.style.transition = 'transform 0.3s ease-out';
-            wheel.style.transform = `rotate(0deg)`;
-            steerDisplay.innerText = '0';
-            
-            freqSlider.value = 0;
-            ampSlider.value = 0;
-            updateAnimation();
-            await sendParameter(2, 0); 
+            isRunning = !isRunning;
+            updatePowerButton();
+
+            if (!isRunning) {
+                // Reset visual wheel when stopping
+                wheel.style.transition = 'transform 0.3s ease-out';
+                wheel.style.transform = `rotate(0deg)`;
+                steerDisplay.innerText = '0';
+                await sendParameter(5, 0);
+            }
+
+            await sendParameter(10, isRunning ? 1 : 0);
         });
 
         // Initialize animation
@@ -388,13 +407,23 @@
                     let stateString = decoder.decode(stateView);
                     console.log("Received State CSV: ", stateString);
                     
-                    let stateValues = stateString.split(',');
-                    if (stateValues.length >= 10) {
-                        document.getElementById('leftHomeText').innerText = `Left wing home ${stateValues[0]}°`;
-                        document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
-                        document.getElementById('waveformSelect').value = stateValues[6];
-                        document.getElementById('quickReturnSelect').value = stateValues[9];
-                    }
+        
+        let stateValues = stateString.split(',');
+        if (stateValues.length >= 11) {
+            document.getElementById('leftHomeText').innerText = `Left wing home ${stateValues[0]}°`;
+            document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
+            
+            freqSlider.value = parseFloat(stateValues[2]);
+            ampSlider.value = parseFloat(stateValues[3]);
+            updateAnimation();
+
+            waveformSelect.value = stateValues[6];
+            quickReturnSelect.value = stateValues[9];
+
+            isRunning = (stateValues[10] === '1');
+            updatePowerButton();
+        }
+                    
                 } catch (stateError) {
                     console.warn("State read skipped:", stateError);
                 }
