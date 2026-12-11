@@ -180,10 +180,12 @@
     </div>
 
     <!-- Middle Section: Sliders and Animation -->
+    <!-- Middle Section: Sliders and Animation -->
     <div class="middle-section">
         <div class="vert-slider-container">
             <span>Frequency</span>
-            <input type="range" id="freqSlider" min="1" max="20" value="5" orient="vertical">
+            <span id="freqValue" style="font-size: 16px;">5 Hz</span>
+            <input type="range" id="freqSlider" min="0" max="20" value="5" orient="vertical">
         </div>
         
         <div class="butterfly-container">
@@ -194,6 +196,7 @@
 
         <div class="vert-slider-container">
             <span class="amp-label">Amplitude</span>
+            <span class="amp-label" id="ampValue" style="font-size: 16px;">75%</span>
             <input type="range" id="ampSlider" min="0" max="100" value="75" orient="vertical">
         </div>
     </div>
@@ -227,6 +230,8 @@
         const connectBtn = document.getElementById('connectBtn');
         const freqSlider = document.getElementById('freqSlider');
         const ampSlider = document.getElementById('ampSlider');
+        const freqValue = document.getElementById('freqValue');
+        const ampValue = document.getElementById('ampValue');
         const wheel = document.getElementById('steeringWheel');
         const wheelBase = document.getElementById('wheelBase');
         const steerDisplay = document.getElementById('steerValueDisplay');
@@ -234,15 +239,18 @@
         const quickReturnSelect = document.getElementById('quickReturnSelect');
         const stopBtn = document.getElementById('stopBtn');
         
+
         let isSteering = false;
 
-        // 1. Dynamic Animation Update
+        // 1. Dynamic Animation & Label Update
         function updateAnimation() {
             let freq = parseFloat(freqSlider.value);
+            freqValue.innerText = `${freq} Hz`;
             let duration = freq > 0 ? (1.0 / freq) : 0;
             root.style.setProperty('--flap-speed', duration + 's');
 
             let amp = parseFloat(ampSlider.value);
+            ampValue.innerText = `${amp}%`;
             let angle = (amp / 100.0) * 80;
             root.style.setProperty('--flap-angle', angle + 'deg');
             root.style.setProperty('--flap-angle-neg', -angle + 'deg');
@@ -352,7 +360,6 @@
         // Initialize animation
         updateAnimation();
 
-        // 7. Bluetooth Connection & State Parsing
         // 7. Bluetooth Connection & State Parsing
         connectBtn.addEventListener('click', async () => {
             try {
