@@ -196,8 +196,8 @@
 
         <div class="vert-slider-container">
             <span class="amp-label">Amplitude</span>
-            <span class="amp-label" id="ampValue" style="font-size: 16px;">75%</span>
-            <input type="range" id="ampSlider" min="0" max="100" value="75" orient="vertical">
+            <span class="amp-label" id="ampValue" style="font-size: 16px;">45°</span>
+            <input type="range" id="ampSlider" min="0" max="90" value="45" orient="vertical">
         </div>
     </div>
 
@@ -250,8 +250,8 @@
             root.style.setProperty('--flap-speed', duration + 's');
 
             let amp = parseFloat(ampSlider.value);
-            ampValue.innerText = `${amp}%`;
-            let angle = (amp / 100.0) * 80;
+            ampValue.innerText = `${amp}°`;
+            let angle = Math.min(amp, 85); // Maps 1:1 to degrees (capped at 85° so 3D wings stay visible)
             root.style.setProperty('--flap-angle', angle + 'deg');
             root.style.setProperty('--flap-angle-neg', -angle + 'deg');
         }
@@ -414,7 +414,8 @@
             document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
             
             freqSlider.value = parseFloat(stateValues[2]);
-            ampSlider.value = parseFloat(stateValues[3]);
+            ampSlider.max = parseFloat(stateValues[4]);   // Sync max degrees from C++
+            ampSlider.value = parseFloat(stateValues[3]); // Sync current amplitude in degrees
             updateAnimation();
 
             waveformSelect.value = stateValues[6];
