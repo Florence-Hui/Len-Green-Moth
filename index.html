@@ -19,6 +19,13 @@
     .conn-btn:disabled { opacity: .4; cursor: default; }
     .msg { min-height: 18px; font-size: 13px; color: #c0392b; margin-bottom: 6px; }
 
+    /* Number boxes and settings panel */
+    .val-box { width: 60px; font: inherit; font-size: 16px; text-align: center; padding: 2px; border: 1px solid #aaa; border-radius: 6px; }
+    details { margin: 10px 0; border: 2px solid #2980b9; border-radius: 12px; padding: 8px 12px; }
+    summary { font-weight: bold; color: #2980b9; cursor: pointer; }
+    .field { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 14px; font-weight: bold; }
+    .field .val-box { width: 84px; }
+
     /* Controls are dimmed and inert while disconnected */
     .ctl { display: flex; flex-direction: column; flex-grow: 1; }
     body.offline .ctl { opacity: .45; pointer-events: none; }
@@ -65,8 +72,6 @@
     <div class="msg" id="msg"></div>
 
     <div class="ctl">
-        <div class="info-text" style="color:#c0392b;" id="leftHomeText">Left wing neutral --°</div>
-        <div class="info-text" style="color:#c0392b;" id="rightHomeText">Right wing neutral --°</div>
 
         <div class="info-text" style="margin-top:10px;">
             <span class="blue">Waveform:</span>
@@ -85,8 +90,8 @@
         <div class="middle-section">
             <div class="vert-slider-container">
                 <span>Frequency</span>
-                <span id="freqValue" style="font-size:16px;">-- Hz</span>
-                <input type="range" id="freqSlider" min="0.1" max="20" step="0.1" value="5" orient="vertical">
+                <span style="font-size:16px;"><input class="val-box" id="freqBox" inputmode="decimal"> Hz</span>
+                <input type="range" id="freqSlider" min="0" max="5" step="0.1" value="1" orient="vertical">
             </div>
 
             <div class="butterfly-container">
@@ -97,7 +102,7 @@
 
             <div class="vert-slider-container">
                 <span class="amp-label">Amplitude</span>
-                <span class="amp-label" id="ampValue" style="font-size:16px;">--°</span>
+                <span class="amp-label" style="font-size:16px;"><input class="val-box" id="ampBox" inputmode="decimal">°</span>
                 <input type="range" id="ampSlider" min="0" max="90" step="1" value="45" orient="vertical">
             </div>
         </div>
@@ -108,6 +113,11 @@
                 <div class="wheel" id="steeringWheel"><div class="wheel-marker"></div></div>
             </div>
         </div>
+
+        <details>
+            <summary>Wing settings</summary>
+            <div id="fields"></div>
+        </details>
 
         <button class="power-btn" id="powerBtn" data-on="0">START</button>
     </div>
@@ -129,10 +139,9 @@ const RECONNECT_TRIES = 3;
 const $ = id => document.getElementById(id);
 const el = {
     connect: $('connectBtn'), status: $('status'), msg: $('msg'), power: $('powerBtn'),
-    freq: $('freqSlider'), freqVal: $('freqValue'), amp: $('ampSlider'), ampVal: $('ampValue'),
+    freq: $('freqSlider'), freqBox: $('freqBox'), amp: $('ampSlider'), ampBox: $('ampBox'),
     wheel: $('steeringWheel'), wheelBase: $('wheelBase'), steerVal: $('steerValueDisplay'),
-    wave: $('waveformSelect'), quick: $('quickReturnSelect'),
-    left: $('leftHomeText'), right: $('rightHomeText')
+    wave: $('waveformSelect'), quick: $('quickReturnSelect'), fields: $('fields')
 };
 const root = document.documentElement;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -153,13 +162,11 @@ let device = null, cmdChar = null, stateChar = null, notifyChar = null;
 // ======================================================================
 // Parameter registry: how each parameter is converted and displayed.
 // toWire: UI value -> firmware value.  render: firmware value -> UI.
-// Add new parameters here (IDs 1, 7, 8, 11, 12, 13 have no control yet).
+// Settings-panel parameters (IDs 0, 1, 7, 8, 11, 12, 13) are registered below from FIELDS.
 // ======================================================================
 const P = {
-    0: { render: v => el.left.textContent  = `Left wing neutral ${v.toFixed(0)}°` },
-    1: { render: v => el.right.textContent = `Right wing neutral ${v.toFixed(0)}°` },
-    2: { render: v => { el.freq.value = v; el.freqVal.textContent = `${+v.toFixed(1)} Hz`; } },
-    3: { render: v => { el.amp.value = v;  el.ampVal.textContent  = `${Math.round(v)}°`; } },
+    2: { render: v => { el.freq.value = v; el.freqBox.value = +v.toFixed(2); } },
+    3: { render: v => { el.amp.value = v;  el.ampBox.value  = +v.toFixed(1); } },
     4: { render: v => { el.amp.max = v; } },                       // max amplitude sets slider range
     5: { toWire: v => v / 100,                                     // UI -100..100  ->  firmware -1..1
          render: v => { el.wheel.style.transform = `rotate(${v * 90}deg)`;
@@ -424,6 +431,63 @@ function bindSlider(slider, id) {
 }
 bindSlider(el.freq, 2);
 bindSlider(el.amp, 3);
+
+// ---- Number boxes: the slider readouts plus the settings panel ----
+// lo/hi are the accepted range (hi may be a function); excl = both ends excluded.
+const SLIDER_BOXES = [
+    { id: 2, label: 'Frequency', lo: 0, hi: 5, dec: 2, box: el.freqBox },
+    { id: 3, label: 'Amplitude', lo: 0, hi: () => state[4] ?? +el.amp.max, dec: 1, box: el.ampBox }
+];
+const FIELDS = [
+    { id: 0,  label: 'Left neutral angle (°)',       lo: 0, hi: 180, dec: 1 },
+    { id: 1,  label: 'Right neutral angle (°)',      lo: 0, hi: 180, dec: 1 },
+    { id: 12, label: 'Left start angle (°)',         lo: 0, hi: 180, dec: 1 },
+    { id: 13, label: 'Right start angle (°)',        lo: 0, hi: 180, dec: 1 },
+    { id: 11, label: 'Down fraction (0 to 1)',       lo: 0, hi: 1, dec: 3, excl: true },
+    { id: 7,  label: 'Left amplitude multiplier',    lo: 0, hi: 2, dec: 2 },
+    { id: 8,  label: 'Right amplitude multiplier',   lo: 0, hi: 2, dec: 2 }
+];
+
+FIELDS.forEach(s => {
+    const row = document.createElement('label');
+    row.className = 'field';
+    row.append(s.label);
+    s.box = document.createElement('input');
+    s.box.className = 'val-box';
+    s.box.inputMode = 'decimal';
+    row.append(s.box);
+    el.fields.append(row);
+    P[s.id] = { render: v => { s.box.value = +v.toFixed(s.dec); } };
+});
+
+// Shows the last confirmed value again (discards a rejected or abandoned edit).
+function restore(id) {
+    if (state[id] !== undefined && P[id]) P[id].render(state[id]);
+}
+
+function bindBox(s) {
+    const b = s.box, lim = x => typeof x === 'function' ? x() : x;
+    b.addEventListener('input', () => active.add(s.id));        // typing: hold off incoming updates
+    b.addEventListener('keydown', e => { if (e.key === 'Enter') b.blur(); });
+    b.addEventListener('change', () => {                         // Enter or leaving the box
+        active.delete(s.id);
+        const lo = lim(s.lo), hi = lim(s.hi);
+        const text = b.value.trim().replace(',', '.'), v = Number(text);
+        const ok = text !== '' && isFinite(v) && (s.excl ? v > lo && v < hi : v >= lo && v <= hi);
+        if (!ok) {
+            showMsg(`${s.label.replace(/ \(.*\)/, '')} must be ${s.excl ? 'between' : 'from'} ${lo} to ${hi}.`);
+            restore(s.id);
+            return;
+        }
+        showMsg('');
+        userSet(s.id, v);     // slider and box follow through P[id].render
+    });
+    b.addEventListener('blur', () => {
+        active.delete(s.id);
+        if (!pending.has(s.id)) restore(s.id);
+    });
+}
+[...SLIDER_BOXES, ...FIELDS].forEach(bindBox);
 
 el.wave.addEventListener('change',  () => userSet(6, parseInt(el.wave.value, 10)));
 el.quick.addEventListener('change', () => userSet(9, parseInt(el.quick.value, 10)));

@@ -134,7 +134,7 @@ bool setParameter(int id, float value)
             break;
 
         case FLAP_FREQUENCY:
-            if (value <= 0.0f)
+            if (value < 0.0f)
                 return false;
             WING_CONFIG.FLAP_FREQUENCY = value;
             break;
