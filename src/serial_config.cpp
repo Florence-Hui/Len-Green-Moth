@@ -1,7 +1,56 @@
 #include <Arduino.h>
+#include <math.h>
+#include <stdlib.h>
+
 #include "wing_config.h"
+#include "wing_params.h"
+#include "serial_config.h"
 
 static String inputBuffer = "";
+
+// --------------------------------
+// Parameter name table
+// --------------------------------
+
+// Maps serial command names to parameter IDs, so every parameter
+// (including the newer ones) is settable by name.
+struct SerialParameter
+{
+    const char* name;
+    int id;
+};
+
+static const SerialParameter SERIAL_PARAMETERS[] =
+{
+    { "LEFT_NEUTRAL",  LEFT_NEUTRAL },
+    { "RIGHT_NEUTRAL", RIGHT_NEUTRAL },
+    { "FREQ",          FLAP_FREQUENCY },
+    { "AMP",           FLAP_AMPLITUDE },
+    { "MAX_AMP",       MAX_FLAP_AMPLITUDE },
+    { "STEERING",      STEERING },
+    { "WAVEFORM",      FLAP_WAVEFORM },     // SINE / TRIANGLE (or 1 / 0)
+    { "LEFT_MULT",     LEFT_MULTIPLIER },
+    { "RIGHT_MULT",    RIGHT_MULTIPLIER },
+    { "QUICK_RETURN",  QUICK_RETURN },      // 0 / 1
+    { "ON",            ON_OFF },            // 0 / 1
+    { "DOWN_FRACTION", DOWN_FRACTION },
+    { "LEFT_START",    LEFT_START_ANGLE },
+    { "RIGHT_START",   RIGHT_START_ANGLE }
+};
+
+static const int SERIAL_PARAMETER_COUNT =
+    sizeof(SERIAL_PARAMETERS) / sizeof(SERIAL_PARAMETERS[0]);
+
+static const SerialParameter* findSerialParameter(const String& name)
+{
+    for (int i = 0; i < SERIAL_PARAMETER_COUNT; i++)
+    {
+        if (name == SERIAL_PARAMETERS[i].name)
+            return &SERIAL_PARAMETERS[i];
+    }
+
+    return nullptr;
+}
 
 // --------------------------------
 // Display configuration
@@ -11,23 +60,33 @@ static void showConfig()
 {
     Serial.println("--- WING CONFIGURATION ---");
 
-    Serial.println("Frequency: " + String(WING_CONFIG.FLAP_FREQUENCY));
-    Serial.println("Amplitude: " + String(WING_CONFIG.FLAP_AMPLITUDE));
-    Serial.println("Left Neutral: " + String(WING_CONFIG.LEFT_NEUTRAL_ANGLE));
-    Serial.println("Right Neutral: " + String(WING_CONFIG.RIGHT_NEUTRAL_ANGLE));
-    Serial.println("Steering: " + String(WING_CONFIG.STEERING));
-    Serial.println("Quick Return: " + String(WING_CONFIG.QUICK_RETURN ? "Enabled" : "Disabled"));
+    for (int i = 0; i < SERIAL_PARAMETER_COUNT; i++)
+    {
+        float value;
 
-    Serial.print("Waveform: ");
-    Serial.println(
-        WING_CONFIG.FLAP_WAVEFORM == SINE ? "SINE" : "TRIANGLE"
-    );
+        if (!getParameter(SERIAL_PARAMETERS[i].id, value))
+            continue;
+
+        Serial.print(SERIAL_PARAMETERS[i].name);
+        Serial.print(": ");
+
+        if (SERIAL_PARAMETERS[i].id == FLAP_WAVEFORM)
+            Serial.println(value == 1.0f ? "SINE" : "TRIANGLE");
+        else if (isDiscreteParameter(SERIAL_PARAMETERS[i].id))
+            Serial.println((int)value);
+        else
+            Serial.println(value, 3);
+    }
 }
 
 // --------------------------------
 // Process completed command
 // --------------------------------
 
+// Commands:
+//   SHOW
+//   STOP
+//   SET <NAME> <VALUE>
 static void processCommand(String command)
 {
     command.trim();
@@ -35,6 +94,13 @@ static void processCommand(String command)
     if (command == "SHOW")
     {
         showConfig();
+        return;
+    }
+
+    if (command == "STOP")
+    {
+        emergencyStop();
+        Serial.println("Stopped.");
         return;
     }
 
@@ -52,27 +118,32 @@ static void processCommand(String command)
         return;
     }
 
-    String parameter = command.substring(4, separator);
+    String parameterName = command.substring(4, separator);
     String valueString = command.substring(separator + 1);
 
+    parameterName.trim();
+    parameterName.toUpperCase();
     valueString.trim();
 
-    if (parameter == "WAVEFORM")
+    const SerialParameter* parameter = findSerialParameter(parameterName);
+
+    if (parameter == nullptr)
+    {
+        Serial.println("Unknown parameter.");
+        return;
+    }
+
+    float value;
+
+    // The waveform can be given by name.
+    if (parameter->id == FLAP_WAVEFORM)
     {
         valueString.toUpperCase();
 
         if (valueString == "SINE")
-            WING_CONFIG.FLAP_WAVEFORM = SINE;
+            valueString = "1";
         else if (valueString == "TRIANGLE")
-            WING_CONFIG.FLAP_WAVEFORM = TRIANGLE;
-        else
-        {
-            Serial.println("Unknown waveform.");
-            return;
-        }
-
-        Serial.println("Waveform updated.");
-        return;
+            valueString = "0";
     }
 
     // Validate numerical input
@@ -83,83 +154,20 @@ static void processCommand(String command)
     }
 
     char *endPointer;
-    float value = strtof(valueString.c_str(), &endPointer);
+    value = strtof(valueString.c_str(), &endPointer);
 
-    if (endPointer == valueString.c_str() || *endPointer != '\0' || !isfinite(value))
+    if (endPointer == valueString.c_str() ||
+        *endPointer != '\0' ||
+        !isfinite(value))
     {
         Serial.println("Invalid numerical value.");
         return;
     }
 
-    if (parameter == "FREQ")
+    // Same validation, and same BLE notification, as a BLE write.
+    if (!setParameter(parameter->id, value))
     {
-        if (value <= 0.0)
-        {
-            Serial.println("Frequency must be positive.");
-            return;
-        }
-
-        WING_CONFIG.FLAP_FREQUENCY = value;
-    }
-    else if (parameter == "AMP")
-    {
-        if (value < 0.0 || value > WING_CONFIG.MAX_FLAP_AMPLITUDE)
-        {
-            Serial.println("Amplitude exceeds permitted range.");
-            return;
-        }
-
-        WING_CONFIG.FLAP_AMPLITUDE = value;
-    }
-    else if (parameter == "LEFT_NEUTRAL")
-    {
-        if (value < 0.0 || value > 180.0)
-        {
-            Serial.println("Invalid angle.");
-            return;
-        }
-
-        WING_CONFIG.LEFT_NEUTRAL_ANGLE = value;
-    }
-    else if (parameter == "RIGHT_NEUTRAL")
-    {
-        if (value < 0.0 || value > 180.0)
-        {
-            Serial.println("Invalid angle.");
-            return;
-        }
-
-        WING_CONFIG.RIGHT_NEUTRAL_ANGLE = value;
-    }
-    
-    else if (parameter == "STEERING")
-    {
-        if (value < -MAX_STEERING_INPUT ||
-            value > MAX_STEERING_INPUT)
-        {
-            Serial.println("Steering must be between -1.0 and +1.0.");
-            return;
-        }
-
-        WING_CONFIG.STEERING = value;
-    }
-
-    else if (parameter == "QUICK_RETURN")
-    {
-        if (value == 0.0)
-            WING_CONFIG.QUICK_RETURN = false;
-        else if (value == 1.0)
-            WING_CONFIG.QUICK_RETURN = true;
-        else
-        {
-            Serial.println("Quick Return must be 0 (disabled) or 1 (enabled).");
-            return;
-        }
-    }
-    
-    else
-    {
-        Serial.println("Unknown parameter.");
+        Serial.println("Value rejected (out of range or invalid).");
         return;
     }
 

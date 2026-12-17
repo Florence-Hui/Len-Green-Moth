@@ -1,10 +1,23 @@
 #include "ble_control.h"
 #include "wing_config.h"
+#include "wing_params.h"
 
 #include <ArduinoBLE.h>
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
+
+// --------------------------------
+// Sizes
+// --------------------------------
+
+// Incoming commands and notifications are limited to the default
+// 20-byte BLE payload.
+static const int COMMAND_PACKET_MAX = 20;
+
+// Full state snapshot (14 values). The worst case is about 90 characters,
+// so this leaves comfortable headroom.
+static const int STATE_PACKET_MAX = 128;
 
 // --------------------------------
 // BLE identifiers
@@ -18,214 +31,117 @@ static BLEService ornithopterService(
 static BLECharacteristic commandCharacteristic(
     "19B10001-E8F2-537E-4F6C-D104768A1214",
     BLEWrite,
-    20,
+    COMMAND_PACKET_MAX,
     false
 );
 
 // characteristic for reading state snapshots on app
-// accommodates full wing config in CSV string
+// holds every parameter as a CSV string, in parameter ID order
 static BLECharacteristic stateCharacteristic(
     "19B10002-E8F2-537E-4F6C-D104768A1214",
     BLERead,
-    64,
+    STATE_PACKET_MAX,
     false
 );
 
-// characteristic for sending invidual parameter updates to app
+// characteristic for sending individual parameter updates to app
 static BLECharacteristic stateUpdateCharacteristic(
     "19B10003-E8F2-537E-4F6C-D104768A1214",
     BLENotify,
-    20,
+    COMMAND_PACKET_MAX,
     false
 );
 
-static char receivedPacket[21];
+static char receivedPacket[COMMAND_PACKET_MAX + 1];
 
-static char statePacket[65];
+static char statePacket[STATE_PACKET_MAX + 1];
 
-// --------------------------------
-// Parameter IDs
-// --------------------------------
+// True once initBLE() has finished successfully. Parameter changes made
+// before then (or if BLE failed to start) skip the BLE publishing.
+static bool bleReady = false;
 
-enum ConfigParameter : int {
-    LEFT_NEUTRAL = 0,
-    RIGHT_NEUTRAL = 1,
-    FLAP_FREQUENCY = 2,
-    FLAP_AMPLITUDE = 3,
-    MAX_FLAP_AMPLITUDE = 4,
-    STEERING = 5,
-    FLAP_WAVEFORM = 6,
-    LEFT_MULTIPLIER = 7,
-    RIGHT_MULTIPLIER = 8,
-    QUICK_RETURN = 9,
-    ON_OFF = 10,
-    DOWN_FRACTION = 11,
-    LEFT_START_ANGLE = 12,
-    RIGHT_START_ANGLE = 13
-};
+// Set by the disconnect handler; advertising is restarted from updateBLE()
+// rather than from inside the event handler.
+static bool advertisingRestartNeeded = false;
 
 // --------------------------------
-// Parameter validation and updates
+// Value formatting
 // --------------------------------
 
-static bool updateParameter(int id, float value)
+// Writes one value as text: integers for flags/enums, 3 decimals otherwise.
+// Used by both the snapshot and the individual notifications so the two
+// always agree. Returns snprintf's result.
+static int formatParameterValue(
+    int id,
+    float value,
+    char* out,
+    size_t size)
 {
-    if (!isfinite(value))
-        return false;
-    
-    switch (id)
-    {
-        case LEFT_NEUTRAL:
-            if (value < LEFT_SERVO_MIN_ANGLE ||
-                 value > LEFT_SERVO_MAX_ANGLE)
-                return false;
-            WING_CONFIG.LEFT_NEUTRAL_ANGLE = value;
-            break;
+    if (isDiscreteParameter(id))
+        return snprintf(out, size, "%d", (int)value);
 
-        case RIGHT_NEUTRAL:
-            if (value < RIGHT_SERVO_MIN_ANGLE ||
-                 value > RIGHT_SERVO_MAX_ANGLE)
-                return false;
-            WING_CONFIG.RIGHT_NEUTRAL_ANGLE = value;
-            break;
-
-        case FLAP_FREQUENCY:
-            if (value <= 0.0)
-                return false;
-            WING_CONFIG.FLAP_FREQUENCY = value;
-            break;
-
-        case FLAP_AMPLITUDE:
-            if (value < 0.0 ||
-                 value > WING_CONFIG.MAX_FLAP_AMPLITUDE)
-                return false;
-            WING_CONFIG.FLAP_AMPLITUDE = value;
-            break;
-
-        case MAX_FLAP_AMPLITUDE:
-            if (value < 0.0)
-                return false;
-            WING_CONFIG.MAX_FLAP_AMPLITUDE = value;
-
-            if (WING_CONFIG.FLAP_AMPLITUDE > value)
-                WING_CONFIG.FLAP_AMPLITUDE = value;
-            break;
-
-        case STEERING:
-            if (value < -MAX_STEERING_INPUT || value > MAX_STEERING_INPUT)
-                return false;
-            WING_CONFIG.STEERING = value;
-            break;
-
-        case FLAP_WAVEFORM:
-            if (value == 0.0)
-                WING_CONFIG.FLAP_WAVEFORM = TRIANGLE;
-            else if (value == 1.0)
-                WING_CONFIG.FLAP_WAVEFORM = SINE;
-            else
-                return false;
-            break;
-
-        case LEFT_MULTIPLIER:
-            if (value < 0.0)
-                return false;
-            WING_CONFIG.LEFT_AMPLITUDE_MULTIPLIER = value;
-            break;
-
-        case RIGHT_MULTIPLIER:
-            if (value < 0.0)
-                return false;
-            WING_CONFIG.RIGHT_AMPLITUDE_MULTIPLIER = value;
-            break;
-
-        case QUICK_RETURN:
-            if (value == 0.0)
-                WING_CONFIG.QUICK_RETURN = false;
-            else if (value == 1.0)
-                WING_CONFIG.QUICK_RETURN = true;
-            else
-                return false;
-            break;
-
-        case DOWN_FRACTION:
-            if (value <= 0.0 || value >= 1.0)
-                return false;
-            WING_CONFIG.DOWN_FRACTION = value;
-            break;
-
-        case LEFT_START_ANGLE:
-            if (value < LEFT_SERVO_MIN_ANGLE || value > LEFT_SERVO_MAX_ANGLE)
-                return false;
-            WING_CONFIG.LEFT_START_ANGLE = value;
-            break;
-
-        case RIGHT_START_ANGLE:
-            if (value < RIGHT_SERVO_MIN_ANGLE || value > RIGHT_SERVO_MAX_ANGLE)
-                return false;
-            WING_CONFIG.RIGHT_START_ANGLE = value;
-            break;
-
-        case ON_OFF:
-            if (value == 0.0)
-                WING_CONFIG.ON_OFF = false;
-            else if (value == 1.0)
-                WING_CONFIG.ON_OFF = true;
-            else
-                return false;
-            break;
-
-        default:
-            return false; // Unknown parameter
-    }
-
-    return true; // Parameter updated successfully
-};
+    return snprintf(out, size, "%.3f", value);
+}
 
 // --------------------------------
 // State serialization
 // --------------------------------
 
-// Converts WING_CONFIG into a full CSV string
+// Converts the whole configuration into a CSV string.
 //
-// Order:
-// 0: LEFT_NEUTRAL
-// 1: RIGHT_NEUTRAL
-// 2: FLAP_FREQUENCY
-// 3: FLAP_AMPLITUDE
-// 4: MAX_FLAP_AMPLITUDE
-// 5: STEERING
-// 6: FLAP_WAVEFORM
-// 7: LEFT_MULTIPLIER
-// 8: RIGHT_MULTIPLIER
-// 9: QUICK_RETURN
-// 10: ON_OFF
+// Field N is parameter ID N (see wing_params.h):
+// 0: LEFT_NEUTRAL        7: LEFT_MULTIPLIER
+// 1: RIGHT_NEUTRAL       8: RIGHT_MULTIPLIER
+// 2: FLAP_FREQUENCY      9: QUICK_RETURN
+// 3: FLAP_AMPLITUDE     10: ON_OFF
+// 4: MAX_FLAP_AMPLITUDE 11: DOWN_FRACTION
+// 5: STEERING           12: LEFT_START_ANGLE
+// 6: FLAP_WAVEFORM      13: RIGHT_START_ANGLE
 static bool serializeState()
 {
-    int written = snprintf(
-        statePacket,
-        sizeof(statePacket),
-        "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%d,%d",
-        WING_CONFIG.LEFT_NEUTRAL_ANGLE,
-        WING_CONFIG.RIGHT_NEUTRAL_ANGLE,
-        WING_CONFIG.FLAP_FREQUENCY,
-        WING_CONFIG.FLAP_AMPLITUDE,
-        WING_CONFIG.MAX_FLAP_AMPLITUDE,
-        WING_CONFIG.STEERING,
-        (int)WING_CONFIG.FLAP_WAVEFORM,
-        WING_CONFIG.LEFT_AMPLITUDE_MULTIPLIER,
-        WING_CONFIG.RIGHT_AMPLITUDE_MULTIPLIER,
-        (int)WING_CONFIG.QUICK_RETURN,
-        (int)WING_CONFIG.ON_OFF
-    );
+    size_t used = 0;
 
-    return (written > 0 && written < (int)sizeof(statePacket));
+    for (int id = 0; id < PARAM_COUNT; id++)
+    {
+        float value;
+
+        if (!getParameter(id, value))
+            return false;
+
+        // Comma between fields
+        if (id > 0)
+        {
+            if (used + 1 >= sizeof(statePacket))
+                return false;
+
+            statePacket[used++] = ',';
+            statePacket[used] = '\0';
+        }
+
+        int written = formatParameterValue(
+            id,
+            value,
+            statePacket + used,
+            sizeof(statePacket) - used
+        );
+
+        if (written < 0 || (size_t)written >= sizeof(statePacket) - used)
+            return false; // would not fit
+
+        used += (size_t)written;
+    }
+
+    return true;
 }
 
 // Publish full state snapshot
 static bool publishStateSnapshot()
 {
     if (!serializeState())
+    {
+        Serial.println("State snapshot too large for buffer!");
         return false;
+    }
 
     return stateCharacteristic.writeValue(
         (const uint8_t*)statePacket,
@@ -233,98 +149,86 @@ static bool publishStateSnapshot()
     );
 }
 
-// Notify individual parameter update
-// Sends an individual ID value pair notification
+// --------------------------------
+// Notifications
+// --------------------------------
+
+// Sends an individual "<id>,<value>" notification
 static bool notifyParameterValue(int id, float value)
 {
-    char updatePacket[21];
+    char updatePacket[COMMAND_PACKET_MAX + 1];
 
-    int written = snprintf(
-        updatePacket,
-        sizeof(updatePacket),
-        "%d,%.2f",
-        id,
-        value
-    );
+    int written = snprintf(updatePacket, sizeof(updatePacket), "%d,", id);
 
     if (written <= 0 || written >= (int)sizeof(updatePacket))
         return false;
 
+    int valueWritten = formatParameterValue(
+        id,
+        value,
+        updatePacket + written,
+        sizeof(updatePacket) - written
+    );
+
+    if (valueWritten <= 0 ||
+        written + valueWritten >= (int)sizeof(updatePacket))
+        return false;
+
     return stateUpdateCharacteristic.writeValue(
         (const uint8_t*)updatePacket,
-        written
+        written + valueWritten
     );
 }
 
-// Notify the updated parameter
-static void publishParameterUpdate(int id)
+// Sends the current actual value of a parameter. Used to tell the app
+// when its write was rejected, so it can roll its control back.
+static void echoCurrentValue(int id)
 {
-    float updatedValue;
+    float value;
 
-    switch (id)
-    {
-        case LEFT_NEUTRAL:
-            updatedValue = WING_CONFIG.LEFT_NEUTRAL_ANGLE;
-            break;
+    if (getParameter(id, value))
+        notifyParameterValue(id, value);
+}
 
-        case RIGHT_NEUTRAL:
-            updatedValue = WING_CONFIG.RIGHT_NEUTRAL_ANGLE;
-            break;
+// Called by setParameter()/emergencyStop() after every accepted change,
+// no matter where it came from (BLE, serial or failsafe).
+// Refreshes the snapshot first so an app that re-reads it right after the
+// notification never gets stale data.
+static void onParameterChanged(int id)
+{
+    if (!bleReady)
+        return;
 
-        case FLAP_FREQUENCY:
-            updatedValue = WING_CONFIG.FLAP_FREQUENCY;
-            break;
-
-        case FLAP_AMPLITUDE:
-            updatedValue = WING_CONFIG.FLAP_AMPLITUDE;
-            break;
-
-        case MAX_FLAP_AMPLITUDE:
-            updatedValue = WING_CONFIG.MAX_FLAP_AMPLITUDE;
-            break;
-
-        case STEERING:
-            updatedValue = WING_CONFIG.STEERING;
-            break;
-
-        case FLAP_WAVEFORM:
-            updatedValue = (float)WING_CONFIG.FLAP_WAVEFORM;
-            break;
-
-        case LEFT_MULTIPLIER:
-            updatedValue = WING_CONFIG.LEFT_AMPLITUDE_MULTIPLIER;
-            break;
-
-        case RIGHT_MULTIPLIER:
-            updatedValue = WING_CONFIG.RIGHT_AMPLITUDE_MULTIPLIER;
-            break;
-
-        case QUICK_RETURN:
-            updatedValue = (float)WING_CONFIG.QUICK_RETURN;
-            break;
-
-        case ON_OFF:
-            updatedValue = (float)WING_CONFIG.ON_OFF;
-            break;
-
-        default:
-            return; // Unknown parameter
-    }
-
-    // Notify the parameter that was successfully changed
-    notifyParameterValue(id, updatedValue);
-
-    // Maximum amplitude clamping flapping amplitude if necessary
-    if (id == MAX_FLAP_AMPLITUDE)
-    {
-        if (WING_CONFIG.FLAP_AMPLITUDE > WING_CONFIG.MAX_FLAP_AMPLITUDE)
-        {
-            notifyParameterValue(FLAP_AMPLITUDE, WING_CONFIG.MAX_FLAP_AMPLITUDE);
-        }
-    }
-
-    // Refresh the full snapshot for future reads
     publishStateSnapshot();
+    echoCurrentValue(id);
+}
+
+// --------------------------------
+// Connection events
+// --------------------------------
+
+static void onBleConnected(BLEDevice central)
+{
+    Serial.print("BLE connected: ");
+    Serial.println(central.address());
+
+    // Make sure the first read after connecting returns current state.
+    publishStateSnapshot();
+}
+
+static void onBleDisconnected(BLEDevice central)
+{
+    Serial.print("BLE disconnected: ");
+    Serial.println(central.address());
+
+    // Failsafe: stop flapping when the controller disappears.
+    if (WING_CONFIG.ON_OFF)
+    {
+        Serial.println("Link lost - stopping flapping.");
+        setParameter(ON_OFF, 0.0f);
+    }
+
+    advertisingRestartNeeded = true;
 }
 
 // --------------------------------
@@ -333,39 +237,58 @@ static void publishParameterUpdate(int id)
 
 // Packet format: "<id>,<value>"
 
-static bool processPacket(const char* packet)
+enum PacketParseResult
 {
-    char packetBuffer[21];
+    PACKET_OK,            // id and value parsed
+    PACKET_NO_SEPARATOR,  // no comma: treated as a corrupt/unsafe packet
+    PACKET_BAD_FORMAT     // comma present but id or value unreadable
+};
 
-    strncpy(packetBuffer, packet, 20);
-    packetBuffer[20] = '\0';
+// On PACKET_OK, id and value are set. On PACKET_BAD_FORMAT, id is set if
+// the ID part was valid (so the caller can echo that parameter's current
+// value) and is -1 otherwise.
+static PacketParseResult parsePacket(
+    const char* packet,
+    int& id,
+    float& value)
+{
+    id = -1;
+    value = 0.0f;
+
+    char packetBuffer[COMMAND_PACKET_MAX + 1];
+
+    strncpy(packetBuffer, packet, COMMAND_PACKET_MAX);
+    packetBuffer[COMMAND_PACKET_MAX] = '\0';
 
     char* separator = strchr(packetBuffer, ',');
 
     if (separator == nullptr)
-    {
-        WING_CONFIG.FLAP_FREQUENCY = 0.0; // Emergency stop
-        return false;
-    }
+        return PACKET_NO_SEPARATOR;
+
     *separator = '\0';
 
     char* idEnd;
     char* valueEnd;
 
-    long id = strtol(packetBuffer, &idEnd, 10);
-    float value = strtof(separator + 1, &valueEnd);
+    long parsedId = strtol(packetBuffer, &idEnd, 10);
 
     if (idEnd == packetBuffer || *idEnd != '\0')
-        return false;
+        return PACKET_BAD_FORMAT;
+
+    if (parsedId < 0 || parsedId >= PARAM_COUNT)
+        return PACKET_BAD_FORMAT;
+
+    id = (int)parsedId;
+
+    float parsedValue = strtof(separator + 1, &valueEnd);
 
     if (valueEnd == separator + 1 || *valueEnd != '\0')
-        return false;
+        return PACKET_BAD_FORMAT;
 
-    if (id < LEFT_NEUTRAL || id > RIGHT_START_ANGLE)
-        return false;
+    value = parsedValue;
 
-    return updateParameter((int)id, value);
-};
+    return PACKET_OK;
+}
 
 // --------------------------------
 // BLE initialization
@@ -381,7 +304,7 @@ bool initBLE()
         return false;
     }
 
-    BLE.setLocalName("LenGreenMoth");
+    BLE.setLocalName("NotLenGreenMoth");
     BLE.setAdvertisedService(ornithopterService);
 
     ornithopterService.addCharacteristic(commandCharacteristic);
@@ -390,7 +313,17 @@ bool initBLE()
 
     BLE.addService(ornithopterService);
 
+    BLE.setEventHandler(BLEConnected, onBleConnected);
+    BLE.setEventHandler(BLEDisconnected, onBleDisconnected);
+
     commandCharacteristic.writeValue("Ready");
+
+    // Publish the initial snapshot so the very first read is valid.
+    publishStateSnapshot();
+
+    // From here on, every parameter change (BLE or serial) is published.
+    setParameterChangedCallback(onParameterChanged);
+    bleReady = true;
 
     BLE.advertise();
 
@@ -408,12 +341,20 @@ bool updateBLE()
     // Process pending BLE events
     BLE.poll();
 
+    // Resume advertising after a disconnect so the app can reconnect.
+    // (Harmless if the library has already restarted it.)
+    if (advertisingRestartNeeded)
+    {
+        advertisingRestartNeeded = false;
+        BLE.advertise();
+    }
+
     if (!commandCharacteristic.written())
         return false;
-    
+
     int packetLength = commandCharacteristic.valueLength();
 
-    if (packetLength <= 0 || packetLength > 20)
+    if (packetLength <= 0 || packetLength > COMMAND_PACKET_MAX)
     {
         Serial.println("Invalid packet length received.");
         return false;
@@ -429,19 +370,37 @@ bool updateBLE()
     Serial.print("BLE packet received: ");
     Serial.println(receivedPacket);
 
-    if(processPacket(receivedPacket))
-    {
-        Serial.println("Configuration updated!");
-        
-        int updatedID = atoi(receivedPacket);
-        publishParameterUpdate(updatedID);
+    int id;
+    float value;
 
-        return true;
-    }
-    else
+    PacketParseResult result = parsePacket(receivedPacket, id, value);
+
+    // A packet with no separator is treated as corrupt: stop flapping.
+    // emergencyStop() notifies the ON_OFF change to the app.
+    if (result == PACKET_NO_SEPARATOR)
     {
-        Serial.print("Invalid packet received from BLE: ");
+        Serial.print("Malformed packet, emergency stop: ");
         Serial.println(receivedPacket);
+        emergencyStop();
         return false;
     }
+
+    // setParameter() validates, applies, and (through the changed callback)
+    // publishes the notification and the refreshed snapshot.
+    if (result == PACKET_OK && setParameter(id, value))
+    {
+        Serial.println("Configuration updated!");
+        return true;
+    }
+
+    // Rejected: report the real value for that parameter so the app can
+    // roll its control back. If the ID itself was unreadable (id == -1)
+    // there is nothing to report.
+    Serial.print("Invalid packet received from BLE: ");
+    Serial.println(receivedPacket);
+
+    if (isValidParameterId(id))
+        echoCurrentValue(id);
+
+    return false;
 }

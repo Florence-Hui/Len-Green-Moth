@@ -1,441 +1,487 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Len-Green-Moth UI</title>
-    <style>
-        :root {
-            --flap-speed: 0.5s;
-            --flap-angle: 60deg;
-            --flap-angle-neg: -60deg;
-        }
-        body {
-            font-family: sans-serif;
-            margin: 0;
-            padding: 15px;
-            display: flex;
-            flex-direction: column;
-            height: 95vh;
-            box-sizing: border-box;
-            background-color: #f8f9fa;
-            color: #333;
-        }
-        
-        /* Top Header Layout */
-        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
-        .box-border { border: 2px solid #333; border-radius: 8px; padding: 5px 10px; font-weight: bold; }
-        .battery { color: #d35400; border-color: #d35400; }
-        .status-btn { background: none; color: #27ae60; border-color: #27ae60; cursor: pointer; font-size: 16px; }
-        
-        /* Status Text */
-        .info-text { font-size: 14px; margin: 2px 0; font-weight: bold; }
-        .info-text span.blue { color: #2980b9; }
-        
-        /* Middle Section (Sliders & Butterfly) */
-        .middle-section {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-grow: 1;
-            margin: 20px 0;
-        }
-        
-        /* Vertical Sliders */
-        .vert-slider-container { display: flex; flex-direction: column; align-items: center; height: 100%; }
-        .vert-slider-container span { margin-bottom: 10px; font-weight: bold; font-size: 14px; color: #d35400; }
-        .vert-slider-container .amp-label { color: #333; }
-        input[type=range][orient=vertical] {
-            writing-mode: bt-lr; 
-            -webkit-appearance: slider-vertical; 
-            width: 20px; 
-            height: 180px;
-        }
-        
-        /* Butterfly Animation */
-        .butterfly-container {
-            perspective: 600px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            width: 120px;
-            height: 120px;
-        }
-        .body { width: 6px; height: 50px; background: #2c3e50; border-radius: 10px; z-index: 2; }
-        .wing { width: 50px; height: 70px; background: #27ae60; opacity: 0.8; position: absolute; border-radius: 5px 40px 40px 5px; border: 2px solid #2ecc71; }
-        .wing.left {
-            transform-origin: center right;
-            right: 50%;
-            animation: flapLeft var(--flap-speed) infinite alternate ease-in-out;
-        }
-        .wing.right {
-            transform-origin: center left;
-            left: 50%;
-            border-radius: 40px 5px 5px 40px;
-            animation: flapRight var(--flap-speed) infinite alternate ease-in-out;
-        }
-        
-        @keyframes flapLeft {
-            from { transform: rotateY(0deg) rotateZ(10deg); }
-            to { transform: rotateY(var(--flap-angle)) rotateZ(10deg); }
-        }
-        @keyframes flapRight {
-            from { transform: rotateY(0deg) rotateZ(-10deg); }
-            to { transform: rotateY(var(--flap-angle-neg)) rotateZ(-10deg); }
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Len-Green-Moth UI</title>
+<style>
+    :root { --flap-speed: 0.5s; --flap-angle: 60deg; --flap-angle-neg: -60deg; }
+    body { font-family: sans-serif; margin: 0; padding: 15px; display: flex; flex-direction: column;
+           min-height: 95vh; box-sizing: border-box; background: #f8f9fa; color: #333; }
 
-        /* Steering Wheel */
-        .steering-container {
-            border: 3px solid #4a235a;
-            border-radius: 20px;
-            padding: 10px;
-            margin: 10px 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-        .steering-container label { color: #4a235a; font-weight: bold; margin-bottom: 10px; }
-        
-        .wheel-base {
-            width: 140px;
-            height: 140px;
-            background: #ecf0f1;
-            border-radius: 50%;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            position: relative;
-            /* CRITICAL: Prevents the iPhone screen from scrolling while you steer */
-            touch-action: none; 
-            border: 2px dashed #bdc3c7;
-        }
-        
-        .wheel {
-            width: 110px;
-            height: 110px;
-            background: transparent;
-            border-radius: 50%;
-            position: relative;
-            border: 15px solid #2c3e50;
-            box-sizing: border-box;
-            /* Creates the horizontal spoke of the steering wheel */
-            background-image: linear-gradient(to bottom, transparent 40%, #2c3e50 40%, #2c3e50 60%, transparent 60%);
-        }
-        
-        /* Red top center marker */
-        .wheel-marker {
-            width: 12px;
-            height: 12px;
-            background: #e74c3c;
-            border-radius: 50%;
-            position: absolute;
-            top: -6px;
-            left: 50%;
-            transform: translateX(-50%);
-        }
+    /* Header / connection */
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .box-border { border: 2px solid #333; border-radius: 8px; padding: 5px 10px; font-weight: bold; font-size: 14px; }
+    #status { color: #7f8c8d; border-color: #7f8c8d; }
+    body:not(.offline) #status { color: #27ae60; border-color: #27ae60; }
+    .conn-btn { background: none; color: #2980b9; border: 2px solid #2980b9; border-radius: 8px;
+                padding: 5px 14px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .conn-btn:disabled { opacity: .4; cursor: default; }
+    .msg { min-height: 18px; font-size: 13px; color: #c0392b; margin-bottom: 6px; }
 
-        /* Stop Button */
-        .stop-btn {
-            background: none;
-            border: 3px solid #c0392b;
-            color: #c0392b;
-            font-size: 32px;
-            font-weight: bold;
-            padding: 15px;
-            border-radius: 8px;
-            cursor: pointer;
-            width: 100%;
-            margin-top: 10px;
-        }
-        .stop-btn:active { background: #ffebee; }
-    </style>
+    /* Controls are dimmed and inert while disconnected */
+    .ctl { display: flex; flex-direction: column; flex-grow: 1; }
+    body.offline .ctl { opacity: .45; pointer-events: none; }
+
+    .info-text { font-size: 14px; margin: 2px 0; font-weight: bold; }
+    .info-text span.blue { color: #2980b9; }
+
+    .middle-section { display: flex; justify-content: space-between; align-items: center; flex-grow: 1; margin: 20px 0; }
+    .vert-slider-container { display: flex; flex-direction: column; align-items: center; height: 100%; }
+    .vert-slider-container span { margin-bottom: 10px; font-weight: bold; font-size: 14px; color: #d35400; }
+    .vert-slider-container .amp-label { color: #333; }
+    input[type=range][orient=vertical] { writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 20px; height: 180px; }
+
+    /* Butterfly: only animates while connected and running */
+    .butterfly-container { perspective: 600px; display: flex; justify-content: center; align-items: center; width: 120px; height: 120px; }
+    .body { width: 6px; height: 50px; background: #2c3e50; border-radius: 10px; z-index: 2; }
+    .wing { width: 50px; height: 70px; background: #27ae60; opacity: .8; position: absolute; border-radius: 5px 40px 40px 5px; border: 2px solid #2ecc71; animation-play-state: paused; }
+    body.running .wing { animation-play-state: running; }
+    .wing.left { transform-origin: center right; right: 50%; transform: rotateZ(10deg); animation: flapLeft var(--flap-speed) infinite alternate ease-in-out; }
+    .wing.right { transform-origin: center left; left: 50%; border-radius: 40px 5px 5px 40px; transform: rotateZ(-10deg); animation: flapRight var(--flap-speed) infinite alternate ease-in-out; }
+    @keyframes flapLeft  { from { transform: rotateY(0deg) rotateZ(10deg); }  to { transform: rotateY(var(--flap-angle)) rotateZ(10deg); } }
+    @keyframes flapRight { from { transform: rotateY(0deg) rotateZ(-10deg); } to { transform: rotateY(var(--flap-angle-neg)) rotateZ(-10deg); } }
+
+    /* Steering wheel */
+    .steering-container { border: 3px solid #4a235a; border-radius: 20px; padding: 10px; margin: 10px 0; display: flex; flex-direction: column; align-items: center; }
+    .steering-container label { color: #4a235a; font-weight: bold; margin-bottom: 10px; }
+    .wheel-base { width: 140px; height: 140px; background: #ecf0f1; border-radius: 50%; display: flex; justify-content: center; align-items: center; position: relative; touch-action: none; border: 2px dashed #bdc3c7; }
+    .wheel { width: 110px; height: 110px; border-radius: 50%; position: relative; border: 15px solid #2c3e50; box-sizing: border-box;
+             background-image: linear-gradient(to bottom, transparent 40%, #2c3e50 40%, #2c3e50 60%, transparent 60%); }
+    .wheel-marker { width: 12px; height: 12px; background: #e74c3c; border-radius: 50%; position: absolute; top: -6px; left: 50%; transform: translateX(-50%); }
+
+    /* Start / stop */
+    .power-btn { background: none; border: 3px solid #27ae60; color: #27ae60; font-size: 32px; font-weight: bold; padding: 15px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px; }
+    .power-btn[data-on="1"] { border-color: #c0392b; color: #c0392b; }
+    .power-btn:active { background: #ffebee; }
+</style>
 </head>
-<body>
+<body class="offline">
 
-    <!-- Header: Battery and Connect Status -->
     <div class="header">
-        <div class="box-border battery" id="batteryDisplay">3.6V</div>
-        <button class="stop-btn" id="stopBtn">START</button>
+        <div class="box-border" id="status">Not connected</div>
+        <button class="conn-btn" id="connectBtn">Connect</button>
     </div>
+    <div class="msg" id="msg"></div>
 
-    <!-- Info Text -->
-    <div class="info-text" style="color: #c0392b;" id="leftHomeText">Left wing home --°</div>
-    <div class="info-text" style="color: #c0392b;" id="rightHomeText">Right wing home --°</div>
-    
-    <!-- Dropdowns for Waveform and Quick Return -->
-    <div class="info-text" style="margin-top: 10px;">
-        <span class="blue">Waveform:</span> 
-        <select id="waveformSelect" style="padding: 2px;">
-            <option value="1">Sine</option>
-            <option value="0">Triangle</option>
-        </select>
-        
-        &nbsp;&nbsp;
-        
-        <span class="blue">Quick Return:</span>
-        <select id="quickReturnSelect" style="padding: 2px;">
-            <option value="1">ON</option>
-            <option value="0">OFF</option>
-        </select>
-    </div>
+    <div class="ctl">
+        <div class="info-text" style="color:#c0392b;" id="leftHomeText">Left wing neutral --°</div>
+        <div class="info-text" style="color:#c0392b;" id="rightHomeText">Right wing neutral --°</div>
 
-    <!-- Middle Section: Sliders and Animation -->
-    <!-- Middle Section: Sliders and Animation -->
-    <div class="middle-section">
-        <div class="vert-slider-container">
-            <span>Frequency</span>
-            <span id="freqValue" style="font-size: 16px;">5 Hz</span>
-            <input type="range" id="freqSlider" min="0" max="20" value="5" orient="vertical">
-        </div>
-        
-        <div class="butterfly-container">
-            <div class="wing left"></div>
-            <div class="body"></div>
-            <div class="wing right"></div>
+        <div class="info-text" style="margin-top:10px;">
+            <span class="blue">Waveform:</span>
+            <select id="waveformSelect" style="padding:2px;">
+                <option value="1">Sine</option>
+                <option value="0">Triangle</option>
+            </select>
+            &nbsp;&nbsp;
+            <span class="blue">Quick Return:</span>
+            <select id="quickReturnSelect" style="padding:2px;">
+                <option value="1">ON</option>
+                <option value="0">OFF</option>
+            </select>
         </div>
 
-        <div class="vert-slider-container">
-            <span class="amp-label">Amplitude</span>
-            <span class="amp-label" id="ampValue" style="font-size: 16px;">45°</span>
-            <input type="range" id="ampSlider" min="0" max="90" value="45" orient="vertical">
-        </div>
-    </div>
+        <div class="middle-section">
+            <div class="vert-slider-container">
+                <span>Frequency</span>
+                <span id="freqValue" style="font-size:16px;">-- Hz</span>
+                <input type="range" id="freqSlider" min="0.1" max="20" step="0.1" value="5" orient="vertical">
+            </div>
 
-    <!-- Steering Section -->
-    <div class="steering-container">
-        <label>Steering: <span id="steerValueDisplay">0</span></label>
-        <div class="wheel-base" id="wheelBase">
-            <div class="wheel" id="steeringWheel">
-                <div class="wheel-marker"></div>
+            <div class="butterfly-container">
+                <div class="wing left"></div>
+                <div class="body"></div>
+                <div class="wing right"></div>
+            </div>
+
+            <div class="vert-slider-container">
+                <span class="amp-label">Amplitude</span>
+                <span class="amp-label" id="ampValue" style="font-size:16px;">--°</span>
+                <input type="range" id="ampSlider" min="0" max="90" step="1" value="45" orient="vertical">
             </div>
         </div>
+
+        <div class="steering-container">
+            <label>Steering: <span id="steerValueDisplay">0</span></label>
+            <div class="wheel-base" id="wheelBase">
+                <div class="wheel" id="steeringWheel"><div class="wheel-marker"></div></div>
+            </div>
+        </div>
+
+        <button class="power-btn" id="powerBtn" data-on="0">START</button>
     </div>
 
-    <!-- Stop Button -->
-    <button class="stop-btn" id="stopBtn">STOP</button>
+<script>
+// ======================================================================
+// Constants
+// ======================================================================
+const SVC    = '19b10000-e8f2-537e-4f6c-d104768a1214';
+const CMD    = '19b10001-e8f2-537e-4f6c-d104768a1214'; // write: "<id>,<value>"
+const STATE  = '19b10002-e8f2-537e-4f6c-d104768a1214'; // read: CSV of all parameters, field N = ID N
+const NOTIFY = '19b10003-e8f2-537e-4f6c-d104768a1214'; // notify: "<id>,<value>"
 
-    <script>
-        // BLE UUIDs
-        const SERVICE_UUID = '19b10000-e8f2-537e-4f6c-d104768a1214';
-        const CHAR_CMD_UUID = '19b10001-e8f2-537e-4f6c-d104768a1214';
-        const CHAR_STATE_UUID = '19b10002-e8f2-537e-4f6c-d104768a1214'; 
-        const CHAR_NOTIFY_UUID = '19b10003-e8f2-537e-4f6c-d104768a1214'; 
-        
-        let commandCharacteristic;
-        let stateCharacteristic;
-        let sendTimeout;
-        const root = document.documentElement;
+const PARAM_COUNT = 14;
+const DISCRETE = new Set([6, 9, 10]);   // sent/shown as integers (waveform, quick return, on/off)
+const CONFIRM_TIMEOUT_MS = 800;         // after a write completes, wait this long for its notification
+const RECONNECT_TRIES = 3;
 
-        // UI Elements
-        const connectBtn = document.getElementById('connectBtn');
-        const freqSlider = document.getElementById('freqSlider');
-        const ampSlider = document.getElementById('ampSlider');
-        const freqValue = document.getElementById('freqValue');
-        const ampValue = document.getElementById('ampValue');
-        const wheel = document.getElementById('steeringWheel');
-        const wheelBase = document.getElementById('wheelBase');
-        const steerDisplay = document.getElementById('steerValueDisplay');
-        const waveformSelect = document.getElementById('waveformSelect');
-        const quickReturnSelect = document.getElementById('quickReturnSelect');
-        const stopBtn = document.getElementById('stopBtn');
-        
+const $ = id => document.getElementById(id);
+const el = {
+    connect: $('connectBtn'), status: $('status'), msg: $('msg'), power: $('powerBtn'),
+    freq: $('freqSlider'), freqVal: $('freqValue'), amp: $('ampSlider'), ampVal: $('ampValue'),
+    wheel: $('steeringWheel'), wheelBase: $('wheelBase'), steerVal: $('steerValueDisplay'),
+    wave: $('waveformSelect'), quick: $('quickReturnSelect'),
+    left: $('leftHomeText'), right: $('rightHomeText')
+};
+const root = document.documentElement;
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const close = (a, b) => Math.abs(a - b) < 0.002;
 
-        let isSteering = false;
+// ======================================================================
+// State model
+// ======================================================================
+const state   = {};         // last value confirmed by the device, by parameter ID
+const pending = new Map();  // id -> { value, timer }  : sent by the user, awaiting confirmation
+const active  = new Set();  // ids the user is dragging right now (never overwritten mid-drag)
+const outbox  = new Map();  // id -> wire value        : coalesced, latest value per ID wins
 
-        // 1. Dynamic Animation & Label Update
-        function updateAnimation() {
-            let freq = parseFloat(freqSlider.value);
-            freqValue.innerText = `${freq} Hz`;
-            let duration = freq > 0 ? (1.0 / freq) : 0;
-            root.style.setProperty('--flap-speed', duration + 's');
+let connected = false, connecting = false, reconnecting = false, userDisconnect = false;
+let device = null, cmdChar = null, stateChar = null, notifyChar = null;
 
-            let amp = parseFloat(ampSlider.value);
-            ampValue.innerText = `${amp}°`;
-            let angle = Math.min(amp, 85); // Maps 1:1 to degrees (capped at 85° so 3D wings stay visible)
-            root.style.setProperty('--flap-angle', angle + 'deg');
-            root.style.setProperty('--flap-angle-neg', -angle + 'deg');
-        }
+// ======================================================================
+// Parameter registry: how each parameter is converted and displayed.
+// toWire: UI value -> firmware value.  render: firmware value -> UI.
+// Add new parameters here (IDs 1, 7, 8, 11, 12, 13 have no control yet).
+// ======================================================================
+const P = {
+    0: { render: v => el.left.textContent  = `Left wing neutral ${v.toFixed(0)}°` },
+    1: { render: v => el.right.textContent = `Right wing neutral ${v.toFixed(0)}°` },
+    2: { render: v => { el.freq.value = v; el.freqVal.textContent = `${+v.toFixed(1)} Hz`; } },
+    3: { render: v => { el.amp.value = v;  el.ampVal.textContent  = `${Math.round(v)}°`; } },
+    4: { render: v => { el.amp.max = v; } },                       // max amplitude sets slider range
+    5: { toWire: v => v / 100,                                     // UI -100..100  ->  firmware -1..1
+         render: v => { el.wheel.style.transform = `rotate(${v * 90}deg)`;
+                        el.steerVal.textContent = Math.round(v * 100); } },
+    6: { render: v => { el.wave.value = String(Math.round(v)); } },
+    9: { render: v => { el.quick.value = String(Math.round(v)); } },
+    10:{ render: v => { const on = Math.round(v) === 1;
+                        el.power.dataset.on = on ? '1' : '0';
+                        el.power.textContent = on ? 'STOP' : 'START'; } }
+};
 
-        // 2. Data Transmission Logic
-        async function sendParameter(id, value) {
-            if (!commandCharacteristic) return;
-        
-            let payloadString = `${id},${value}`;
-            let encoder = new TextEncoder();
-            let data = encoder.encode(payloadString);
-        
-            try {
-                await commandCharacteristic.writeValue(data);
-                console.log("Sent: ", payloadString);
-            } catch (e) {
-                console.error("Write error", e);
+// Applies a device-confirmed value: store it, show it (unless being dragged).
+function applyValue(id, v) {
+    state[id] = v;
+    if (P[id] && !active.has(id)) P[id].render(v);
+    updateAnimation();
+}
+
+// Applies a full snapshot array (index = parameter ID). Max amplitude goes
+// first so the amplitude slider's range is right before its value is set.
+function applyState(vals) {
+    if (isFinite(vals[4])) applyValue(4, vals[4]);
+    vals.forEach((v, id) => {
+        if (id !== 4 && id < PARAM_COUNT && isFinite(v) && !pending.has(id)) applyValue(id, v);
+    });
+}
+
+// The butterfly reflects confirmed device state, and only moves while running.
+function updateAnimation() {
+    const f = state[2] > 0 ? state[2] : 1;
+    const a = state[3] || 0;
+    root.style.setProperty('--flap-speed', (0.5 / f) + 's');   // one stroke = half a cycle
+    root.style.setProperty('--flap-angle',  Math.min(a, 85) + 'deg');
+    root.style.setProperty('--flap-angle-neg', -Math.min(a, 85) + 'deg');
+    document.body.classList.toggle('running', connected && state[10] === 1);
+}
+
+// ======================================================================
+// UI helpers
+// ======================================================================
+const setStatus = t => el.status.textContent = t;
+const showMsg = t => el.msg.textContent = t || '';
+
+// ======================================================================
+// GATT access. Web Bluetooth allows one operation at a time, so every read
+// and write goes through this chain.
+// ======================================================================
+let chain = Promise.resolve();
+function gatt(fn) {
+    const run = chain.then(fn);
+    chain = run.catch(() => {});
+    return run;
+}
+
+function writeCmd(text) {
+    const data = enc.encode(text);
+    const c = cmdChar;
+    // Older Web Bluetooth builds only have writeValue(); prefer the explicit one.
+    return c.writeValueWithResponse ? c.writeValueWithResponse(data) : c.writeValue(data);
+}
+
+async function readSnapshot() {
+    const dv = await gatt(() => stateChar.readValue());
+    return dec.decode(dv).split(',').map(parseFloat);
+}
+
+// ======================================================================
+// Sending: write queue with confirm / rollback
+// ======================================================================
+function fmtWire(id, v) {
+    return DISCRETE.has(id) ? String(Math.round(v)) : v.toFixed(3);   // keeps packets under 20 bytes
+}
+
+// A user change: show it, mark it pending, queue it. urgent = jump the queue (stop).
+function userSet(id, uiValue, urgent = false) {
+    if (!connected) return;
+    const wire = P[id].toWire ? P[id].toWire(uiValue) : uiValue;
+
+    const old = pending.get(id);
+    if (old) clearTimeout(old.timer);
+    pending.set(id, { value: wire, timer: null });
+
+    P[id].render(wire);
+
+    if (urgent) {
+        outbox.delete(id);
+        const rest = [...outbox];
+        outbox.clear();
+        outbox.set(id, wire);
+        rest.forEach(([k, v]) => outbox.set(k, v));
+    } else {
+        outbox.set(id, wire);           // replaces any older unsent value for this ID
+    }
+    pump();
+}
+
+let pumping = false;
+async function pump() {
+    if (pumping) return;
+    pumping = true;
+    try {
+        while (connected && outbox.size) {
+            const [id, wire] = outbox.entries().next().value;
+            outbox.delete(id);
+            await gatt(() => writeCmd(`${id},${fmtWire(id, wire)}`));
+
+            // Write done: now wait for the device to confirm it.
+            const p = pending.get(id);
+            if (p && close(p.value, wire)) {
+                clearTimeout(p.timer);
+                p.timer = setTimeout(() => expire(id), CONFIRM_TIMEOUT_MS);
             }
         }
+    } catch (e) {
+        outbox.clear();
+        if (connected) { showMsg('Write failed: ' + e.message); resync(); }
+    } finally {
+        pumping = false;
+    }
+}
 
-        function queueDataSend(parameterId, value) {
-            if (!commandCharacteristic) return;
-            clearTimeout(sendTimeout);
-            sendTimeout = setTimeout(() => {
-                sendParameter(parameterId, value);
-            }, 50); 
+// No matching notification arrived: the value was probably rejected. Re-read and revert.
+function expire(id) {
+    pending.delete(id);
+    resync();
+}
+
+let resyncing = false;
+async function resync() {
+    if (!connected || resyncing) return;
+    resyncing = true;
+    try { applyState(await readSnapshot()); }
+    catch (e) { showMsg('Could not refresh state: ' + e.message); }
+    finally { resyncing = false; }
+}
+
+// ======================================================================
+// Receiving notifications: "<id>,<value>"
+// ======================================================================
+function onNotify(e) {
+    const [i, v] = dec.decode(e.target.value).split(',');
+    const id = parseInt(i, 10), val = parseFloat(v);
+    if (!(id >= 0 && id < PARAM_COUNT) || !isFinite(val)) return;
+
+    const p = pending.get(id);
+    if (p) {
+        if (!close(p.value, val)) { state[id] = val; return; }   // older write or rejection; expire() handles it
+        clearTimeout(p.timer);
+        pending.delete(id);
+    }
+    applyValue(id, val);
+}
+
+// ======================================================================
+// Connection
+// ======================================================================
+function setConnected(on) {
+    connected = on;
+    if (!on) {
+        outbox.clear();
+        pending.forEach(p => clearTimeout(p.timer));
+        pending.clear();
+        active.clear();
+        cmdChar = stateChar = notifyChar = null;
+    }
+    document.body.classList.toggle('offline', !on);
+    el.connect.textContent = on ? 'Disconnect' : 'Connect';
+    setStatus(on ? `Connected: ${(device && device.name) || 'device'}` : 'Not connected');
+    updateAnimation();
+}
+
+// Connects GATT and syncs state. Order matters: subscribe first, then read the
+// snapshot, so no update can slip through the gap between the two.
+async function openGatt() {
+    connecting = true;
+    try {
+        const server = await device.gatt.connect();
+        const svc = await server.getPrimaryService(SVC);
+        cmdChar    = await svc.getCharacteristic(CMD);
+        stateChar  = await svc.getCharacteristic(STATE);
+        notifyChar = await svc.getCharacteristic(NOTIFY);
+
+        notifyChar.addEventListener('characteristicvaluechanged', onNotify);
+        await notifyChar.startNotifications();
+
+        Object.keys(state).forEach(k => delete state[k]);
+        applyState(await readSnapshot());
+        setConnected(true);
+    } finally {
+        connecting = false;
+    }
+}
+
+function onDisconnected() {
+    if (connecting) return;                 // a failed attempt is handled by its caller
+    const byUser = userDisconnect;
+    userDisconnect = false;
+    setConnected(false);
+    if (!byUser) autoReconnect();
+}
+
+// The firmware stops flapping when the link drops, so after reconnecting the
+// snapshot shows STOPPED. Try a few times, then fall back to the Connect button.
+async function autoReconnect() {
+    if (reconnecting || !device) return;
+    reconnecting = true;
+    try {
+        for (let i = 1; i <= RECONNECT_TRIES; i++) {
+            setStatus(`Link lost. Reconnecting (${i}/${RECONNECT_TRIES})…`);
+            await sleep(2000);
+            try { await openGatt(); showMsg(''); return; } catch (e) { /* try again */ }
         }
+        setStatus('Not connected');
+        showMsg('Connection lost. Press Connect to try again.');
+    } finally {
+        reconnecting = false;
+    }
+}
 
-        // 3. Event Listeners for UI Sliders
-        freqSlider.addEventListener('input', () => { 
-            updateAnimation(); 
-            queueDataSend(2, freqSlider.value); 
-        });
-        
-        ampSlider.addEventListener('input', () => { 
-            updateAnimation(); 
-            queueDataSend(3, ampSlider.value); 
-        });
-        
-        // 4. Virtual Steering Wheel Logic
-        function updateSteering(event) {
-            if (!isSteering) return;
-
-            const rect = wheelBase.getBoundingClientRect();
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-
-            const x = event.clientX - centerX;
-            const y = event.clientY - centerY;
-            let angle = Math.atan2(y, x) * (180 / Math.PI) + 90;
-
-            if (angle > 180) angle -= 360;
-            if (angle > 90) angle = 90;
-            if (angle < -90) angle = -90;
-
-            wheel.style.transform = `rotate(${angle}deg)`;
-            let steerValue = Math.round((angle / 90) * 100);
-            steerDisplay.innerText = steerValue;
-            queueDataSend(5, steerValue);
+async function connectFlow() {
+    userDisconnect = false;
+    showMsg('');
+    try {
+        if (!device) {
+            setStatus('Choose a device…');
+            // Must run from a tap/click. Works in Chrome (desktop, Android) and Bluefy (iOS).
+            device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+            device.addEventListener('gattserverdisconnected', onDisconnected);
         }
+        setStatus('Connecting…');
+        await openGatt();
+    } catch (e) {
+        const d = device; device = null;           // next press shows the device chooser again
+        if (d && d.gatt.connected) d.gatt.disconnect();
+        setConnected(false);
+        if (e.name !== 'NotFoundError') showMsg('Connection failed: ' + e.message);
+    }
+}
 
-        wheelBase.addEventListener('pointerdown', (e) => {
-            isSteering = true;
-            wheel.style.transition = 'none'; 
-            wheelBase.setPointerCapture(e.pointerId);
-            updateSteering(e);
-        });
+async function disconnectFlow() {
+    userDisconnect = true;
+    try {
+        if (el.power.dataset.on === '1') await gatt(() => writeCmd('10,0'));   // stop first
+    } catch (e) { /* the firmware also stops on disconnect */ }
+    if (device && device.gatt.connected) device.gatt.disconnect();
+    else { userDisconnect = false; setConnected(false); }
+}
 
-        wheelBase.addEventListener('pointermove', updateSteering);
+el.connect.addEventListener('click', () => {
+    if (connecting || reconnecting) return;
+    connected ? disconnectFlow() : connectFlow();
+});
 
-        const releaseSteering = () => {
-            if (!isSteering) return;
-            isSteering = false;
-            
-            wheel.style.transition = 'transform 0.3s ease-out';
-            wheel.style.transform = `rotate(0deg)`;
-            steerDisplay.innerText = '0';
-            
-            sendParameter(5, 0); 
-        };
+// ======================================================================
+// Controls
+// ======================================================================
+function bindSlider(slider, id) {
+    slider.addEventListener('pointerdown', () => active.add(id));
+    ['pointerup', 'pointercancel', 'change'].forEach(ev =>
+        slider.addEventListener(ev, () => active.delete(id)));
+    slider.addEventListener('input', () => userSet(id, parseFloat(slider.value)));
+}
+bindSlider(el.freq, 2);
+bindSlider(el.amp, 3);
 
-        wheelBase.addEventListener('pointerup', releaseSteering);
-        wheelBase.addEventListener('pointercancel', releaseSteering);
+el.wave.addEventListener('change',  () => userSet(6, parseInt(el.wave.value, 10)));
+el.quick.addEventListener('change', () => userSet(9, parseInt(el.quick.value, 10)));
 
-        // 5. Dropdown Event Listeners
-        waveformSelect.addEventListener('change', () => {
-            sendParameter(6, waveformSelect.value);
-        });
+// Start / stop. Stop jumps the queue and also recentres steering.
+el.power.addEventListener('click', () => {
+    if (el.power.dataset.on === '1') {
+        el.wheel.style.transition = 'transform 0.3s ease-out';
+        userSet(5, 0);
+        userSet(10, 0, true);
+    } else {
+        userSet(10, 1);
+    }
+});
 
-        quickReturnSelect.addEventListener('change', () => {
-            sendParameter(9, quickReturnSelect.value);
-        });
-        
-        // 6. Stop Button
-        let isRunning = false;
+// Steering wheel
+let isSteering = false;
+function updateSteering(e) {
+    if (!isSteering) return;
+    const r = el.wheelBase.getBoundingClientRect();
+    let angle = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI + 90;
+    if (angle > 180) angle -= 360;
+    angle = Math.max(-90, Math.min(90, angle));
+    userSet(5, Math.round(angle / 90 * 100));     // -100..100, converted to -1..1 by P[5].toWire
+}
+el.wheelBase.addEventListener('pointerdown', e => {
+    if (!connected) return;
+    isSteering = true;
+    active.add(5);
+    el.wheel.style.transition = 'none';
+    el.wheelBase.setPointerCapture(e.pointerId);
+    updateSteering(e);
+});
+el.wheelBase.addEventListener('pointermove', updateSteering);
+function releaseSteering() {
+    if (!isSteering) return;
+    isSteering = false;
+    active.delete(5);
+    el.wheel.style.transition = 'transform 0.3s ease-out';
+    userSet(5, 0);        // replaces any queued steering value, so no stale value can follow it
+}
+el.wheelBase.addEventListener('pointerup', releaseSteering);
+el.wheelBase.addEventListener('pointercancel', releaseSteering);
 
-        function updatePowerButton() {
-            if (isRunning) {
-                stopBtn.innerText = "STOP";
-                stopBtn.style.borderColor = "#c0392b";
-                stopBtn.style.color = "#c0392b";
-            } else {
-                stopBtn.innerText = "START";
-                stopBtn.style.borderColor = "#27ae60";
-                stopBtn.style.color = "#27ae60";
-            }
-        }
+// ======================================================================
+// Startup
+// ======================================================================
+(function init() {
+    updateAnimation();
+    if (navigator.bluetooth && window.isSecureContext) return;
 
-        // 6. Start / Stop Button (ID 10: ON_OFF)
-        stopBtn.addEventListener('click', async () => {
-            isRunning = !isRunning;
-            updatePowerButton();
-
-            if (!isRunning) {
-                // Reset visual wheel when stopping
-                wheel.style.transition = 'transform 0.3s ease-out';
-                wheel.style.transform = `rotate(0deg)`;
-                steerDisplay.innerText = '0';
-                await sendParameter(5, 0);
-            }
-
-            await sendParameter(10, isRunning ? 1 : 0);
-        });
-
-        // Initialize animation
-        updateAnimation();
-
-        // 7. Bluetooth Connection & State Parsing
-        connectBtn.addEventListener('click', async () => {
-            try {
-                connectBtn.innerText = "Scanning...";
-                
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ services: [SERVICE_UUID] }]
-                });
-                
-                connectBtn.innerText = "Connecting...";
-                const server = await device.gatt.connect();
-                const service = await server.getPrimaryService(SERVICE_UUID);
-                
-                commandCharacteristic = await service.getCharacteristic(CHAR_CMD_UUID);
-                
-                // Mark connected immediately once command characteristic is ready
-                connectBtn.innerText = "Connected";
-                connectBtn.style.color = "white";
-                connectBtn.style.backgroundColor = "#27ae60";
-
-                // Try reading initial state separately so it can't break the connection
-                try {
-                    stateCharacteristic = await service.getCharacteristic(CHAR_STATE_UUID);
-                    let stateView = await stateCharacteristic.readValue();
-                    let decoder = new TextDecoder('utf-8');
-                    let stateString = decoder.decode(stateView);
-                    console.log("Received State CSV: ", stateString);
-                    
-        
-        let stateValues = stateString.split(',');
-        if (stateValues.length >= 11) {
-            document.getElementById('leftHomeText').innerText = `Left wing home ${stateValues[0]}°`;
-            document.getElementById('rightHomeText').innerText = `Right wing home ${stateValues[1]}°`;
-            
-            freqSlider.value = parseFloat(stateValues[2]);
-            ampSlider.max = parseFloat(stateValues[4]);   // Sync max degrees from C++
-            ampSlider.value = parseFloat(stateValues[3]); // Sync current amplitude in degrees
-            updateAnimation();
-
-            waveformSelect.value = stateValues[6];
-            quickReturnSelect.value = stateValues[9];
-
-            isRunning = (stateValues[10] === '1');
-            updatePowerButton();
-        }
-                    
-                } catch (stateError) {
-                    console.warn("State read skipped:", stateError);
-                }
-
-            } catch (error) {
-                console.error(error);
-                connectBtn.innerText = "Failed";
-                alert("BLE Error: " + error.message); // Shows exact reason on iPhone
-            }
-        });
-        
-    </script>
+    el.connect.disabled = true;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    showMsg(!navigator.bluetooth
+        ? (ios ? 'Safari on iOS has no Web Bluetooth. Open this page in the Bluefy browser.'
+               : 'This browser has no Web Bluetooth. Use Chrome on desktop or Android.')
+        : 'Web Bluetooth needs HTTPS or localhost.');
+})();
+</script>
 </body>
 </html>

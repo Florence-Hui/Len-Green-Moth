@@ -5,8 +5,8 @@
 // SERVO CONFIGURATION
 // ==========================================
 
-const int LEFT_SERVO_PIN = 2;
-const int RIGHT_SERVO_PIN = 3;
+const int LEFT_SERVO_PIN = 1;
+const int RIGHT_SERVO_PIN = 0;
 
 // --------------------------------
 // Servo angle calibration
@@ -29,11 +29,11 @@ const float RIGHT_SERVO_MAX_ANGLE = 180.0;
 // For particular servos.
 // Units: microseconds (us).
 
-const int LEFT_SERVO_MIN_US = 500;
-const int LEFT_SERVO_MAX_US = 2500;
+const int LEFT_SERVO_MIN_US = 600;
+const int LEFT_SERVO_MAX_US = 2400;
 
-const int RIGHT_SERVO_MIN_US = 500;
-const int RIGHT_SERVO_MAX_US = 2500;
+const int RIGHT_SERVO_MIN_US = 600;
+const int RIGHT_SERVO_MAX_US = 2400;
 
 // ==========================================
 // FLAPPING CONFIGURATION
@@ -88,7 +88,7 @@ const float MIN_ACTIVE_FREQUENCY = 0.05;
 const float MIN_ACTIVE_AMPLITUDE = 0.1;
 
 // Minimum pulse-width change before sending another servo command.
-const int SERVO_WRITE_DEADBAND_US = 8;
+const int SERVO_WRITE_DEADBAND_US = 3;
 
 // ==========================================
 // STEERING CONFIGURATION
